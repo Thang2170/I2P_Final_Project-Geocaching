@@ -1,9 +1,11 @@
 """A photo of the spot where a treasure is hidden (owner: A).
 
-The picture is saved as a file in the app's instance folder (next to the
-database), named after the treasure id, so the database never changes:
+The picture is saved as a file named after the treasure id, so the database never changes:
 
     instance/photos/<treasure id>.jpg
+
+A: storage.py decides where the file really goes: the instance folder, or Cloudinary when the
+app runs on Vercel (whose disk is wiped on every restart).
 
 Like route_api.py, this lives in its own Blueprint. app.py only needs:
 
@@ -11,9 +13,8 @@ Like route_api.py, this lives in its own Blueprint. app.py only needs:
     app.register_blueprint(photo_api)
 """
 
-import os
-
-from flask import Blueprint, current_app, jsonify, request, send_from_directory
+import storage
+from flask import Blueprint, jsonify, request
 
 from auth_api import current_user
 from models import Treasure, db
@@ -24,18 +25,11 @@ photo_api = Blueprint("photo_api", __name__)
 EXTENSIONS = ("jpg", "png", "webp")
 
 
-def photo_folder():
-    """The folder the photos live in, created on first use."""
-    folder = os.path.join(current_app.instance_path, "photos")
-    os.makedirs(folder, exist_ok=True)
-    return folder
-
-
 def photo_filename(treasure_id):
     """The saved photo's file name for this treasure, or None if it has no photo."""
     for extension in EXTENSIONS:
         name = f"{treasure_id}.{extension}"
-        if os.path.exists(os.path.join(photo_folder(), name)):
+        if storage.exists("photos", name):
             return name
     return None
 
@@ -73,9 +67,8 @@ def upload_photo(treasure_id):
     # One photo per treasure: throw away an older one saved under another extension
     old = photo_filename(treasure_id)
     if old is not None:
-        os.remove(os.path.join(photo_folder(), old))
-    with open(os.path.join(photo_folder(), f"{treasure_id}.{extension}"), "wb") as file:
-        file.write(data)
+        storage.delete("photos", old)
+    storage.save("photos", f"{treasure_id}.{extension}", data)
     return jsonify(treasure_id=treasure_id, photo_url=photo_url(treasure_id)), 201
 
 
@@ -85,4 +78,4 @@ def get_photo(treasure_id):
     name = photo_filename(treasure_id)
     if name is None:
         return jsonify(error="This treasure has no photo"), 404
-    return send_from_directory(photo_folder(), name, max_age=0)
+    return storage.send("photos", name)
