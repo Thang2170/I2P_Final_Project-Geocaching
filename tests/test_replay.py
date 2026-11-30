@@ -1,13 +1,19 @@
 """B: hunt race replays (replay.py, replay_api.py)."""
 
 import unittest
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from app import create_app
 from hunt_game_api import HuntGame
 from models import Hunt, HuntMember, RacePoint, Treasure, User, db
 from replay import (MAX_POINTS, MAX_SPEED, MIN_GAP_S, REPLAY_LENGTH_S, build_replay, clock, headline,
                     replay_problem, should_keep, speed_for)
+
+
+def _utc_now():
+    """Naive UTC, like the database keeps (datetime.utcnow() is deprecated in Python 3.12+)."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
 
 T0 = datetime(2026, 11, 20, 8, 0, 0)
 TREASURE = {"name": "Pond", "lat": 24.7950, "lon": 120.9950}
@@ -49,6 +55,13 @@ class ReplayRulesTest(unittest.TestCase):
         self.assertEqual(data["headline"], "ben won the race in 1:00.")
         self.assertEqual(data["players"][1]["walked_m"], 0)
 
+    def test_a_point_just_before_the_finish_is_kept(self):
+        # The race lasted 30.45 s: a point at 30.4 s must not count as "after the finish".
+        paths = {"amy": [(T0 + timedelta(seconds=30.4), 24.79, 120.99)]}
+        data = build_replay(T0, T0 + timedelta(seconds=30.45), paths, None, TREASURE)
+        self.assertEqual(data["duration_s"], 31)
+        self.assertEqual(len(data["players"]), 1)
+
     def test_more_than_eight_players_are_grey(self):
         paths = {f"p{i}": [(T0, 24.79, 120.99)] for i in range(10)}
         slots = [p["slot"] for p in build_replay(T0, T0 + timedelta(seconds=9), paths, None, TREASURE)["players"]]
@@ -75,7 +88,7 @@ class ReplayApiTest(unittest.TestCase):
             db.session.add(HuntMember(hunt_id=self.hunt.id, user_id=self.uid(name)))
         self.treasure = db.session.execute(db.select(Treasure)).scalars().first()
         self.game = HuntGame(hunt_id=self.hunt.id, treasure_id=self.treasure.id,
-                             started_at=datetime.utcnow() - timedelta(seconds=30))
+                             started_at=_utc_now() - timedelta(seconds=30))
         db.session.add(self.game)
         db.session.commit()
 
@@ -111,7 +124,7 @@ class ReplayApiTest(unittest.TestCase):
         self.game.started_at = None
         db.session.commit()
         self.ann.post("/api/me/position", json={"lat": 24.7951, "lon": 120.9951})
-        self.game.started_at = datetime.utcnow() - timedelta(seconds=30)
+        self.game.started_at = _utc_now() - timedelta(seconds=30)
         self.game.winner_id = self.uid("bob")
         db.session.commit()
         self.ann.post("/api/me/position", json={"lat": 24.7951, "lon": 120.9951})
@@ -121,7 +134,7 @@ class ReplayApiTest(unittest.TestCase):
         self.ann.post("/api/me/position", json={"lat": 24.7951, "lon": 120.9951})
         self.assertEqual(self.ann.get(f"/api/hunts/{self.hunt.id}/replay").status_code, 409)  # not finished
         self.game.winner_id = self.uid("bob")
-        self.game.finished_at = datetime.utcnow()
+        self.game.finished_at = _utc_now()
         db.session.commit()
         data = self.ann.get(f"/api/hunts/{self.hunt.id}/replay").get_json()
         self.assertEqual(data["winner"], "bob")

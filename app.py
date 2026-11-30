@@ -53,6 +53,12 @@ from treasure_api import treasure_api
 from walk_api import walk_api
 from walk_proof import parse_mode
 from walk_proof_api import walk_proof_api
+from box_api import box_api  # B: six new ways to play (box_code, wanderer, ghost, team_lock, travelers, guide)
+from ghost_api import ghost_api
+from guide_api import guide_api
+from team_api import team_api
+from traveler_api import traveler_api
+from wanderer_api import wanderer_api
 
 
 def get_current_treasure(user=None):
@@ -94,6 +100,36 @@ def _secret_key(app, database_uri):
     return key
 
 
+def _add_error_pages(app):
+    """B: a StepQuest page instead of Flask's plain one. Addresses under /api/ get JSON,
+    because programs (the pages' own scripts) read those, not people."""
+    from flask import jsonify, render_template, request
+
+    def wants_json():
+        return request.path.startswith("/api/")
+
+    @app.errorhandler(404)
+    def not_found(_error):
+        if wants_json():
+            return jsonify(error="Not found"), 404
+        return render_template("error.html", code=404, title="Nothing here",
+                               text="This page doesn't exist. Maybe the link is old, or a letter is off."), 404
+
+    @app.errorhandler(405)
+    def wrong_method(_error):
+        if wants_json():
+            return jsonify(error="That method is not allowed here"), 405
+        return render_template("error.html", code=405, title="Not like that",
+                               text="This page can't be opened that way."), 405
+
+    @app.errorhandler(500)
+    def broken(_error):
+        if wants_json():
+            return jsonify(error="Something went wrong on the server. Try again in a moment."), 500
+        return render_template("error.html", code=500, title="Something went wrong",
+                               text="That's on us, not you. Try again in a moment."), 500
+
+
 def create_app(database_uri="sqlite:///geohunt.db"):
     """Build the Flask app.
 
@@ -127,6 +163,8 @@ def create_app(database_uri="sqlite:///geohunt.db"):
     app.register_blueprint(onboarding_api)
     app.register_blueprint(trail_api)  # B: Treasure Trail loops (trail_planner.py)
     app.register_blueprint(walk_proof_api)  # B: prove you walked (walk_proof.py)
+    for blueprint in (box_api, ghost_api, guide_api, team_api, traveler_api, wanderer_api):
+        app.register_blueprint(blueprint)  # B: six new ways to play
     app.register_blueprint(riddle_api)  # B: riddle chains (riddles.py)
     app.register_blueprint(challenge_api)  # B: streaks and weekly challenges (streaks.py)
     app.register_blueprint(pwa_api)  # B: install as an app (manifest, service worker)
@@ -161,6 +199,10 @@ def create_app(database_uri="sqlite:///geohunt.db"):
     # B: weather-aware routes (weather.py) ask Open-Meteo. Off in tests (they never call it),
     # and off if STEPQUEST_WEATHER=off.
     app.config["WEATHER"] = not testing and os.environ.get("STEPQUEST_WEATHER", "on").lower() != "off"
+    # B: the login cookie only travels over HTTPS ("python app.py" and hosting both use HTTPS).
+    # Off in tests (their client talks plain http), and off if STEPQUEST_HTTP=1, for anyone who
+    # really has to run without HTTPS (browsers still accept it on http://localhost).
+    app.config["SESSION_COOKIE_SECURE"] = not testing and os.environ.get("STEPQUEST_HTTP") != "1"
     db.init_app(app)
 
     # Create the tables (if missing) and save the demo treasure on the first run.
@@ -212,6 +254,9 @@ def create_app(database_uri="sqlite:///geohunt.db"):
         meters = haversine_m(lat, lon, treasure.lat, treasure.lon)
         return jsonify(treasure=treasure.name, meters=round(meters, 1), found=meters <= FOUND_RADIUS_M)
 
+    _add_error_pages(app)  # B: StepQuest pages for "not found" and "something went wrong"
+    from gzip_responses import add_compression
+    add_compression(app)  # B: gzip styles, scripts, pages and JSON (gzip_responses.py)
     return app
 
 
