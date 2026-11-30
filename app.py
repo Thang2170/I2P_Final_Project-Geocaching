@@ -28,6 +28,7 @@ from friends_api import friends_api
 from rating_api import rating_api
 from route_api import route_api
 from secret_key import KEY_FILE, choose_secret_key, new_key
+from deploy_config import database_uri as configured_database, engine_options
 from shop_api import shop_api
 from challenge_api import challenge_api
 from pwa_api import pwa_api
@@ -88,9 +89,14 @@ def _secret_key(app, database_uri):
         saved = None
     key, must_save = choose_secret_key(os.environ.get("SECRET_KEY"), saved)
     if must_save:
-        os.makedirs(app.instance_path, exist_ok=True)
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(key)
+        try:
+            os.makedirs(app.instance_path, exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(key)
+        except OSError:
+            # A: a read-only host (Vercel) can't keep the file. The app still starts, but logins
+            # end whenever the host restarts: set the SECRET_KEY environment variable there.
+            app.logger.warning("SECRET_KEY is not set and %s can't be written; logins won't last", path)
     return key
 
 
@@ -182,6 +188,7 @@ def create_app(database_uri="sqlite:///geohunt.db"):
     app.config["SECRET_KEY"] = _secret_key(app, database_uri)
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     app.config["SQLALCHEMY_DATABASE_URI"] = database_uri
+    app.config["SQLALCHEMY_ENGINE_OPTIONS"] = engine_options(database_uri)  # A: Neon wakes up cleanly (deploy_config.py)
     # B: the anti-spam waits (rate_limit.py). Tests use a throwaway in-memory database and post
     # many things quickly, so there the waits are off; tests of the waits switch them back on.
     testing = database_uri.startswith("sqlite:///:memory:")
@@ -254,7 +261,7 @@ def create_app(database_uri="sqlite:///geohunt.db"):
 
 
 # The app that "python app.py" runs, and that the page tests import.
-app = create_app()
+app = create_app(configured_database())  # A: DATABASE_URL (Neon on Vercel) or the local SQLite file
 
 
 if __name__ == "__main__":

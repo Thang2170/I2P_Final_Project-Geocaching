@@ -1,0 +1,8 @@
+# Not uploaded to Vercel: your local setup, data and tests
+venv/
+instance/
+*.db
+tests/
+esp32/
+__pycache__/
+MORNING.md

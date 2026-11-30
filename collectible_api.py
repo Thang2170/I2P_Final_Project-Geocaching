@@ -13,13 +13,11 @@ Tables collectibles and collected_items are new, so an existing geohunt.db gets 
 """
 
 import io
-import os
 from datetime import datetime, timezone
 
 import qrcode
 import qrcode.image.svg
-from flask import (Blueprint, current_app, jsonify, redirect, render_template, request,
-                   send_file, url_for)
+from flask import Blueprint, jsonify, redirect, render_template, request, url_for
 from sqlalchemy.exc import IntegrityError
 
 from admin_api import is_admin
@@ -28,6 +26,7 @@ from collectibles import (can_manage, check_glb, clean_code, make_code, parse_na
                           still_to_find, utc_iso)
 from location import FOUND_RADIUS_M, haversine_m
 from models import Treasure, db
+import storage  # A: instance/models on a laptop, Cloudinary on Vercel
 from treasure_input import parse_number
 
 collectible_api = Blueprint("collectible_api", __name__)
@@ -61,12 +60,9 @@ class CollectedItem(db.Model):
 # ------------------------------------------------------------ helpers
 
 
-def _models_folder():
-    return os.path.join(current_app.instance_path, "models")
-
-
-def _upload_path(collectible_id):
-    return os.path.join(_models_folder(), f"{collectible_id}.glb")
+def _model_name(collectible_id):
+    """The uploaded model's file name. storage.py keeps it in instance/models or on Cloudinary."""
+    return f"{collectible_id}.glb"
 
 
 def model_url(c):
@@ -291,9 +287,7 @@ def set_up_collectible(treasure_id):
         c.uploaded = True
     db.session.flush()  # gives a new collectible its id, for the file name
     if model_bytes is not None:
-        os.makedirs(_models_folder(), exist_ok=True)
-        with open(_upload_path(c.id), "wb") as f:
-            f.write(model_bytes)
+        storage.save("models", _model_name(c.id), model_bytes)
     db.session.commit()
     return jsonify(dict(_item_dict(c, treasure.name), code=c.code,
                         qr_page=url_for("collectible_api.qr_page", treasure_id=treasure_id))), 201
@@ -305,6 +299,6 @@ def model_file(collectible_id):
     c = db.session.get(Collectible, collectible_id)
     if c is None:
         return jsonify(error="No such collectible"), 404
-    if c.uploaded and os.path.exists(_upload_path(c.id)):
-        return send_file(_upload_path(c.id), mimetype="model/gltf-binary")
+    if c.uploaded and storage.exists("models", _model_name(c.id)):
+        return storage.send("models", _model_name(c.id), mimetype="model/gltf-binary")
     return redirect(url_for("static", filename=f"models/{c.trophy}.glb"))
