@@ -119,6 +119,15 @@ says what went wrong.
 | The first page after a quiet hour takes 2–5 s | Normal: Vercel and Neon both sleep when idle and wake on the first visit |
 | Handmade 3D model doesn't load in the viewer | Cloudinary blocks raw files: see step 2.3 |
 
+## Speed Insights (how fast the site is for real visitors)
+
+1. Vercel → your project → **Speed Insights** → **Enable**.
+2. Redeploy once. Every page then loads Vercel's small measuring script (only on Vercel, never on your laptop).
+3. Open the site on a few phones. After real visits, the **Speed Insights** tab shows scores per page
+   (how quickly the page shows something, how quickly it reacts to a tap, whether things jump around).
+
+`vercel.json` sends every address to Flask except `/_vercel/...`, so Vercel can serve its own script.
+
 ## 5. Updating later
 
 Push to GitHub: Vercel deploys again by itself. The database and files stay, because they live in
