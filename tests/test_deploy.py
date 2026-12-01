@@ -11,7 +11,7 @@ from unittest.mock import patch
 from flask import Flask
 
 from auth_api import auth_api
-from deploy_config import LOCAL_DATABASE, database_uri, engine_options
+from deploy_config import LOCAL_DATABASE, database_uri, engine_options, missing_secret_key
 from models import db
 from photo_api import photo_api
 from treasure_api import treasure_api
@@ -44,6 +44,23 @@ class TestDatabaseUri(unittest.TestCase):
         self.assertEqual(engine_options(LOCAL_DATABASE), {})
         self.assertTrue(engine_options(database_uri(NEON))["pool_pre_ping"])
         self.assertIsNone(engine_options(database_uri(NEON))["connect_args"]["prepare_threshold"])
+
+
+class TestSecretKeyOnVercel(unittest.TestCase):
+    def test_vercel_without_secret_key_is_a_clear_error(self):
+        self.assertIn("SECRET_KEY is not set", missing_secret_key({"VERCEL": "1"}))
+        self.assertIn("SECRET_KEY is not set", missing_secret_key({"VERCEL": "1", "SECRET_KEY": "  "}))
+
+    def test_fine_with_a_key_or_off_vercel(self):
+        self.assertIsNone(missing_secret_key({"VERCEL": "1", "SECRET_KEY": "x" * 64}))
+        self.assertIsNone(missing_secret_key({}))  # a laptop keeps its key in instance/secret_key
+
+    def test_the_app_refuses_to_start_without_it_on_vercel(self):
+        from app import _secret_key
+        app = Flask(__name__, instance_path=tempfile.mkdtemp())
+        with patch.dict(os.environ, {"VERCEL": "1", "SECRET_KEY": ""}):
+            with self.assertRaises(RuntimeError):
+                _secret_key(app, "postgresql+psycopg://u:p@host/db")
 
 
 class StorageCase(unittest.TestCase):

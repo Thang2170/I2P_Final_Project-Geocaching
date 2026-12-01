@@ -37,3 +37,19 @@ def engine_options(uri):
     # (e.g. a Wi-Fi that blocks the database port 5432).
     return {"pool_pre_ping": True, "pool_recycle": 280,
             "connect_args": {"prepare_threshold": None, "connect_timeout": 15}}
+
+
+def missing_secret_key(env=None):
+    """A clear message when the app runs on Vercel without SECRET_KEY, else None.
+
+    WHY: Vercel runs several copies of the app and starts new ones all the time. Without a
+    shared SECRET_KEY each copy makes up its own, so a login made on one copy is unreadable
+    on the next: players log in and are asked to log in again. Better to stop with a clear
+    message than to half-work. (Vercel sets VERCEL=1 in its own environment.)
+    """
+    env = os.environ if env is None else env
+    if env.get("VERCEL") and not env.get("SECRET_KEY", "").strip():
+        return ("SECRET_KEY is not set. On Vercel every copy of the app would make its own key and "
+                "logins would not last. Add SECRET_KEY under Settings > Environment Variables "
+                "(Production and Preview), then Redeploy. See DEPLOY_VERCEL.md.")
+    return None

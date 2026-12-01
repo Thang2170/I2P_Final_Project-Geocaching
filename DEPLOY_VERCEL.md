@@ -112,7 +112,8 @@ says what went wrong.
 | Problem | Likely cause |
 |---|---|
 | "Internal Server Error" on every page | `DATABASE_URL` missing or mistyped. Check it ends with `?sslmode=require` |
-| Everyone is logged out after a while | `SECRET_KEY` not set |
+| You log in, then the next page asks you to log in again | `SECRET_KEY` not set (or only for Preview): each copy of the app made its own key. The app now refuses to start on Vercel without it, and the Logs say "SECRET_KEY is not set". Add it for Production **and** Preview, then **Redeploy** |
+| Logged in on one address, logged out on another | The main address and a Preview address keep separate logins: use one address |
 | Photo upload says it failed | `CLOUDINARY_URL` missing or mistyped |
 | Routes are dashed straight lines | `ORS_API_KEY` missing: that's the built-in fallback |
 | The first page after a quiet hour takes 2–5 s | Normal: Vercel and Neon both sleep when idle and wake on the first visit |
