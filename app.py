@@ -28,7 +28,7 @@ from friends_api import friends_api
 from rating_api import rating_api
 from route_api import route_api
 from secret_key import KEY_FILE, choose_secret_key, new_key
-from deploy_config import database_uri as configured_database, engine_options
+from deploy_config import database_uri as configured_database, engine_options, missing_secret_key
 from shop_api import shop_api
 from challenge_api import challenge_api
 from pwa_api import pwa_api
@@ -88,6 +88,9 @@ def _secret_key(app, database_uri):
     except FileNotFoundError:
         saved = None
     key, must_save = choose_secret_key(os.environ.get("SECRET_KEY"), saved)
+    problem = missing_secret_key()  # A: on Vercel a made-up key logs everyone out (deploy_config.py)
+    if problem:
+        raise RuntimeError(problem)
     if must_save:
         try:
             os.makedirs(app.instance_path, exist_ok=True)
