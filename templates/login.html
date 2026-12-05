@@ -6,6 +6,7 @@
 </head>
 <body class="has-title-screen">
   {% set active = "account" %}
+  {% set bare_bar = not logged_in %}{# B: the title screen's bar shows only the logo #}
   {% include "_topbar.html" %}
 
   <!-- A: logged out, the page is a title screen: the same pixel world as the welcome page,
@@ -308,8 +309,7 @@
 
     document.getElementById("logout").addEventListener("click", async () => {
       await send("/api/logout");
-      showLoggedIn(null);
-      show("Logged out.", true);
+      location.assign("/login");  // B: back to the title screen, with its logo-only bar
     });
 
     fetch("/api/me").then(res => res.ok ? res.json() : null).then(showLoggedIn);

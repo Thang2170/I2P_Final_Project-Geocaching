@@ -32,6 +32,15 @@
 {% set ns = namespace(section=None, more=False) %}
 {% for key, _, _, _, pages in sections %}{% for _, page, _, _ in pages %}{% if page == active %}{% set ns.section = key %}{% endif %}{% endfor %}{% endfor %}
 {% for _, items in more_groups %}{% for _, page, _, _, _, _ in items %}{% if page == active %}{% set ns.more = True %}{% endif %}{% endfor %}{% endfor %}
+{% if bare_bar %}
+{# B: the title screen (logged out): only the logo, nothing to navigate to yet #}
+<header class="topbar topbar--bare">
+  <a class="brand" href="/login" aria-label="StepQuest">
+    <span class="brand__mark sprite sprite--coin" aria-hidden="true"></span>
+    <span class="brand__name">StepQuest</span>
+  </a>
+</header>
+{% else %}
 <a class="visually-hidden skip-link" href="#main-start">Skip to content</a>
 <header class="topbar">
   <a class="brand" href="/" aria-label="StepQuest: Explore">
@@ -146,4 +155,5 @@
     }).catch(() => {});
   })();
 </script>
+{% endif %}
 {% if presenter %}{% include "_presenter.html" %}{% endif %}{# B: presenter mode (presenter.py) #}

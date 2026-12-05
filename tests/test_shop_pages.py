@@ -28,7 +28,7 @@ class TestShopPages(unittest.TestCase):
         self.assertIn('href="/shop" role="menuitem" class="more__link more__link--reward" aria-current="page"', html)  # B: in More
 
     def test_other_pages_link_to_the_shop(self):
-        for path in ["/upload", "/login"]:
+        for path in ["/upload"]:  # (B: logged out, /login is the title screen: logo only)
             with self.subTest(path=path):
                 self.assertIn('href="/shop"', self.html(path))
 
