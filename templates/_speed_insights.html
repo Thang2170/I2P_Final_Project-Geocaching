@@ -1,0 +1,7 @@
+{# A: Vercel Speed Insights (owner: A). Measures how fast pages load for real visitors.
+   Only on Vercel: there Vercel serves the script itself at /_vercel/speed-insights/script.js.
+   Turn it on in Vercel: your project > Speed Insights > Enable. #}
+{% if config.get("ON_VERCEL") %}
+<script>window.si = window.si || function () { (window.siq = window.siq || []).push(arguments); };</script>
+<script defer src="/_vercel/speed-insights/script.js"></script>
+{% endif %}

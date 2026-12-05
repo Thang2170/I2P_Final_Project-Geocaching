@@ -159,3 +159,34 @@ class TestSecretKeyOnReadOnlyDisk(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSpeedInsights(unittest.TestCase):
+    """A: Vercel Speed Insights: the tag only on Vercel, and Vercel's own path not sent to Flask."""
+
+    def page(self, on_vercel):
+        from app import create_app
+        env = {"VERCEL": "1", "SECRET_KEY": "x" * 64} if on_vercel else {"VERCEL": ""}
+        with patch.dict(os.environ, env):
+            client = create_app("sqlite:///:memory:").test_client()
+        return {path: client.get(path).get_data(as_text=True) for path in ("/login", "/welcome")}
+
+    def test_tag_on_vercel(self):
+        for path, html in self.page(True).items():
+            with self.subTest(page=path):
+                self.assertIn("/_vercel/speed-insights/script.js", html)
+
+    def test_no_tag_on_a_laptop(self):
+        for path, html in self.page(False).items():
+            with self.subTest(page=path):
+                self.assertNotIn("speed-insights", html)
+
+    def test_vercel_paths_are_not_sent_to_flask(self):
+        import json
+        import re
+        with open(os.path.join(PROJECT_ROOT, "vercel.json"), encoding="utf-8") as f:
+            source = json.load(f)["rewrites"][0]["source"]
+        pattern = re.compile("^" + source + "$")
+        self.assertIsNone(pattern.match("/_vercel/speed-insights/script.js"))
+        self.assertIsNotNone(pattern.match("/welcome"))
+        self.assertIsNotNone(pattern.match("/api/treasures"))

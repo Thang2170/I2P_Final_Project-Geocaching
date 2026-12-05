@@ -202,6 +202,7 @@ def create_app(database_uri="sqlite:///geohunt.db"):
     # B: weather-aware routes (weather.py) ask Open-Meteo. Off in tests (they never call it),
     # and off if STEPQUEST_WEATHER=off.
     app.config["WEATHER"] = not testing and os.environ.get("STEPQUEST_WEATHER", "on").lower() != "off"
+    app.config["ON_VERCEL"] = bool(os.environ.get("VERCEL"))  # A: Vercel sets VERCEL=1; turns on Speed Insights
     # B: the login cookie only travels over HTTPS ("python app.py" and hosting both use HTTPS).
     # Off in tests (their client talks plain http), and off if STEPQUEST_HTTP=1, for anyone who
     # really has to run without HTTPS (browsers still accept it on http://localhost).
