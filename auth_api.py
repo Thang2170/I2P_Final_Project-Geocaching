@@ -37,7 +37,8 @@ def _request_data():
 
 @auth_api.route("/login")
 def login_page():
-    return render_template("login.html")
+    # B: logged out, the page is the title screen and its top bar shows only the logo
+    return render_template("login.html", logged_in=current_user() is not None)
 
 
 @auth_api.route("/api/register", methods=["POST"])

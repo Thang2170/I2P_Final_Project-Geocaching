@@ -24,7 +24,7 @@ class TestHuntPages(unittest.TestCase):
         self.assertIn('<a href="/hunts" aria-current="page">', html)  # B: its tab in the section's tabs
 
     def test_other_pages_link_to_hunts(self):
-        for path in ["/upload", "/login", "/shop"]:
+        for path in ["/upload", "/shop"]:  # (B: logged out, /login is the title screen: logo only)
             with self.subTest(path=path):
                 self.assertIn('href="/hunts"', self.client.get(path).get_data(as_text=True))
 

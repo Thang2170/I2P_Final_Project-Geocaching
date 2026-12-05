@@ -17,7 +17,7 @@ class TestPages(unittest.TestCase):
 
     def test_pages_use_shared_style_and_top_bar(self):
         with patch("app.current_user", return_value=object()):  # "/" needs a login
-            for path in ["/", "/login", "/upload"]:
+            for path in ["/", "/upload"]:  # (B: logged out, /login is the title screen: logo only)
                 html = self.get_page(path)
                 self.assertIn("css/app.css", html, path)
                 self.assertIn('href="/upload"', html, path)  # top bar links

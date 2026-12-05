@@ -49,6 +49,20 @@ class TestAuthApi(unittest.TestCase):
         self.assertNotIn("I have an account", html)
         self.assertIn("Don't have an account?", html)
 
+    def test_the_title_screen_bar_shows_only_the_logo(self):
+        # B: logged out there is nothing to navigate to yet: just the StepQuest logo
+        html = self.client.get("/login").get_data(as_text=True)
+        bar = html.split("<header", 1)[1].split("</header>", 1)[0]
+        self.assertIn('topbar--bare', bar)
+        self.assertIn("StepQuest", bar)
+        for gone in ('class="nav"', "bottom-nav", 'class="fab"', "hide-btn", "avatar-link", "morePanel"):
+            self.assertNotIn(gone, html)
+        # logged in, the same page (your profile) has the whole navigation
+        self.register()
+        html = self.client.get("/login").get_data(as_text=True)
+        self.assertNotIn("topbar--bare", html)
+        self.assertIn("bottom-nav", html)
+
     def test_register_creates_user_and_logs_in(self):
         r = self.register()
         self.assertEqual(r.status_code, 201)

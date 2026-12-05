@@ -665,3 +665,8 @@ input[type="file"]::file-selector-button {
 .reward__box { box-shadow: var(--shadow-lg), 0 0 0 6px var(--color-orange); }
 .pin--found .pin__shape { border-radius: 50%; }
 .fancy-select__option[aria-selected="true"]::before { border-radius: 50%; }
+
+/* The title screen's bar: only the logo (logged out, templates/login.html) */
+.topbar--bare { justify-content: flex-start; }
+.topbar--bare .brand__name { display: inline; }
+body.has-title-screen:has(.topbar--bare) { padding-bottom: 0; }
