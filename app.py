@@ -125,6 +125,19 @@ def _add_error_pages(app):
         return render_template("error.html", code=405, title="Not like that",
                                text="This page can't be opened that way."), 405
 
+    from sqlalchemy.exc import DataError
+
+    @app.errorhandler(DataError)
+    def too_big(_error):
+        # PostgreSQL (Neon) refuses text longer than its column and numbers too big for an
+        # integer, where SQLite quietly took them. Say so politely instead of crashing.
+        from models import db
+        db.session.rollback()
+        if wants_json():
+            return jsonify(error="That value is too long or too big."), 400
+        return render_template("error.html", code=400, title="That's too much",
+                               text="Something you sent was too long or too big. Try something shorter."), 400
+
     @app.errorhandler(500)
     def broken(_error):
         if wants_json():
@@ -141,6 +154,16 @@ def create_app(database_uri="sqlite:///geohunt.db"):
     a real one.
     """
     app = Flask(__name__)
+    # B: an id bigger than a PostgreSQL integer can't exist, so /api/treasures/99999999999 is a
+    # plain "not found" instead of a database error (set before any route is added)
+    from werkzeug.routing import IntegerConverter
+
+    class DatabaseId(IntegerConverter):
+        def __init__(self, url_map, *args, **kwargs):
+            kwargs.setdefault("max", 2 ** 31 - 1)
+            super().__init__(url_map, *args, **kwargs)
+
+    app.url_map.converters["int"] = DatabaseId
     app.register_blueprint(route_api)
     app.register_blueprint(treasure_api)
     app.register_blueprint(auth_api)
@@ -212,6 +235,15 @@ def create_app(database_uri="sqlite:///geohunt.db"):
     # Create the tables (if missing) and save the demo treasure on the first run.
     with app.app_context():
         db.create_all()
+        if testing:  # B: make the test database as strict as PostgreSQL (strict_db.py)
+            import strict_db
+            strict_db.watch(db.session)
+            strict_db.watch_queries(db.engine)
+        try:  # B: indexes for the link columns, also on databases made before (db_indexes.py)
+            from db_indexes import add_missing_indexes
+            add_missing_indexes(db)
+        except Exception as err:  # never stop the app over a missing speed-up
+            app.logger.warning("Could not add the database indexes: %s", err)
         seed_demo_data()
         seed_demo_hunt()
 
@@ -248,9 +280,11 @@ def create_app(database_uri="sqlite:///geohunt.db"):
             treasure = get_current_treasure()
         else:
             try:
-                treasure = db.session.get(Treasure, int(treasure_id))
+                wanted = int(treasure_id)
             except ValueError:
                 return jsonify(error="treasure_id must be a whole number"), 400
+            # (an id too big for the database can't exist: Neon would refuse to even look)
+            treasure = db.session.get(Treasure, wanted) if 0 < wanted < 2 ** 31 else None
 
         if treasure is None:
             return jsonify(error="No such treasure"), 404

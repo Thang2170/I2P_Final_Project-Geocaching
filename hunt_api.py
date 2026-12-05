@@ -8,13 +8,12 @@ from datetime import datetime, timezone
 from flask import Blueprint, jsonify, redirect, render_template, request
 from sqlalchemy.exc import IntegrityError
 
-from admin_api import online_user_ids  # A: "online now" reuses the live positions of the admin map
 from auth_api import current_user
 from hunt_chat import can_chat
 from hunt_game import join_problem  # A: hunt races (where the hunt goes, Start, winner)
-from hunt_game_api import HuntGame, game_dict, game_state_of, parse_treasure_id
+from hunt_game_api import HuntGame, game_dict_from, game_state_of, get_game, parse_treasure_id
 from hunt_input import parse_hunt
-from models import Hunt, HuntMember, db
+from models import Hunt, HuntMember, Treasure, User, db
 from notify_api import notify
 from notify_rules import MOVED_UP, moved_up
 from queue_logic import count_players, queue_status, status_text
@@ -28,10 +27,72 @@ def _member_ids(hunt_id):
     return db.session.execute(query).scalars().all()
 
 
-def _hunt_dict(hunt, user):
-    member_ids = _member_ids(hunt.id)
+class _Loaded:
+    """What the Hunts list shows about every hunt, loaded in a few queries for all of them together.
+
+    Asking once per hunt (its members, its race, its treasure, who is online, unread chat...)
+    took about 7 database trips per hunt: slow on Neon, where every trip crosses the network.
+    """
+
+    def __init__(self, hunts, user):
+        from admin_api import PlayerPosition  # A: "online now" reuses the live positions of the admin map
+        from live_positions import is_live
+        from models import ChatRead, HuntMessage
+
+        ids = [h.id for h in hunts]
+        self.members = {h.id: [] for h in hunts}
+        if ids:
+            for hunt_id, user_id in db.session.execute(db.select(HuntMember.hunt_id, HuntMember.user_id).where(
+                    HuntMember.hunt_id.in_(ids)).order_by(HuntMember.id)).all():
+                self.members[hunt_id].append(user_id)
+        self.games = {g.hunt_id: g for g in db.session.execute(
+            db.select(HuntGame).where(HuntGame.hunt_id.in_(ids))).scalars()} if ids else {}
+        for hunt_id in ids:
+            if hunt_id not in self.games:  # an old hunt, given its race now (as game_dict did)
+                game = get_game(hunt_id)
+                if game is not None:
+                    self.games[hunt_id] = game
+        treasure_ids = {g.treasure_id for g in self.games.values()}
+        self.treasures = {t.id: t for t in db.session.execute(
+            db.select(Treasure).where(Treasure.id.in_(treasure_ids))).scalars()} if treasure_ids else {}
+        winner_ids = {g.winner_id for g in self.games.values() if g.winner_id}
+        self.names = dict(db.session.execute(db.select(User.id, User.username).where(
+            User.id.in_(winner_ids))).all()) if winner_ids else {}
+        everyone = {uid for members in self.members.values() for uid in members}
+        now = datetime.now(timezone.utc)
+        self.online = {pos.user_id for pos in db.session.execute(db.select(PlayerPosition).where(
+            PlayerPosition.user_id.in_(everyone))).scalars() if is_live(pos.updated_at, now)} if everyone else set()
+        self.last_read, self.messages = {}, {}
+        if user is not None and ids:
+            self.last_read = dict(db.session.execute(db.select(ChatRead.hunt_id, ChatRead.last_read_id).where(
+                ChatRead.user_id == user.id, ChatRead.hunt_id.in_(ids))).all())
+            for hunt_id, message_id, author_id in db.session.execute(
+                    db.select(HuntMessage.hunt_id, HuntMessage.id, HuntMessage.user_id).where(
+                        HuntMessage.hunt_id.in_(ids))).all():
+                if message_id > (self.last_read.get(hunt_id) or 0):
+                    self.messages.setdefault(hunt_id, []).append((message_id, author_id))
+
+    def game(self, hunt, user):
+        game = self.games.get(hunt.id)
+        treasure = self.treasures.get(game.treasure_id) if game else None
+        winner = self.names.get(game.winner_id) if game and game.winner_id else None
+        return game_dict_from(hunt, user, game, treasure, winner, self.members[hunt.id])
+
+    def unread(self, user, hunt):
+        from hunt_chat import unread_count
+
+        member_ids = self.members[hunt.id]
+        if user is None or not can_chat(user.id, member_ids, hunt.capacity):
+            return 0
+        last_read = self.last_read.get(hunt.id) or 0
+        return unread_count(self.messages.get(hunt.id, []), last_read, user.id)
+
+
+def _hunt_dict(hunt, user, loaded=None):
+    loaded = loaded or _Loaded([hunt], user)
+    member_ids = loaded.members[hunt.id]
     playing, waiting = count_players(len(member_ids), hunt.capacity)
-    game = game_dict(hunt, user)
+    game = loaded.game(hunt, user)
     return {
         "id": hunt.id,
         "name": hunt.name,
@@ -41,10 +102,10 @@ def _hunt_dict(hunt, user):
         "waiting": waiting,
         # A: members who had the map open in the last 2 minutes. Joining is still kept until
         # "Leave" (so nobody loses their place by logging out); this only says who is around now.
-        "online": len(online_user_ids(member_ids, datetime.now(timezone.utc))),
+        "online": len(loaded.online & set(member_ids)),
         "me": _me(user, member_ids, hunt, game),
         # B: unread group-chat messages, only for players who can open the chat (playing, not in line)
-        "unread": _unread(user, hunt, member_ids),
+        "unread": loaded.unread(user, hunt),
         # A: the race: its treasure, open/started/finished, the winner, and whether you may press Start
         "game": game,
     }
@@ -56,14 +117,6 @@ def _me(user, member_ids, hunt, game):
     if status is None:
         return None
     return {**status, "text": status_text(status, finished=bool(game) and game.get("state") == "finished")}
-
-
-def _unread(user, hunt, member_ids):
-    from chat_api import unread_for  # here, not at the top, so the two files don't import each other
-
-    if user is None or not can_chat(user.id, member_ids, hunt.capacity):
-        return 0
-    return unread_for(user.id, hunt.id)
 
 
 @hunt_api.route("/hunts")
@@ -78,7 +131,8 @@ def list_hunts():
     """Every hunt, newest first. When logged in, each one says where you are in it."""
     user = current_user()
     hunts = db.session.execute(db.select(Hunt).order_by(Hunt.id.desc())).scalars().all()
-    result = [_hunt_dict(h, user) for h in hunts]
+    loaded = _Loaded(hunts, user)
+    result = [_hunt_dict(h, user, loaded) for h in hunts]
     db.session.commit()  # A: an old hunt may have just been given its race (hunt_game_api.get_game)
     return jsonify(result)
 
