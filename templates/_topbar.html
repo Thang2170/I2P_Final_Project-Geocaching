@@ -1,80 +1,149 @@
-{# Shared top bar. A page picks its highlighted link with: {% set active = "map" %}
+{# Shared navigation (owner: B). A page picks what is highlighted with: {% set active = "map" %}
    Plain paths (not url_for) because test apps only register some blueprints.
-   B: the most used pages stay in the bar; the rest are in a "Menu" (too many for one row). #}
-{% set menu_groups = [
-  ("Play", [("/upload", "upload", "Hide a treasure"), ("/riddles", "riddles", "Riddles"),
-            ("/territory", "territory", "Territory"), ("/trails", "trails", "My trails")]),
-  ("New ways to play", [("/wanderer", "wanderer", "Wandering treasure"), ("/ghost", "ghost", "Ghost race"),
-                        ("/team", "team", "Team treasures"), ("/travelers", "travelers", "Travelers"),
-                        ("/box", "box", "Treasure boxes"), ("/eyes-free", "eyes-free", "Eyes-free mode")]),
-  ("You", [("/health", "health", "Health"), ("/report", "report", "Weekly report"),
-           ("/collection", "collection", "Collection"), ("/shop", "shop", "Shop"), ("/login", "account", "Account")]),
-  ("Players", [("/leaderboard", "leaderboard", "Leaderboard"), ("/heatmap", "heatmap", "Heat map")]),
+
+   Five places (StepQuest_UI_Design_Instructions.md, section 4): Explore, Hunts, Community,
+   My Quest and More. On a laptop they are in the top bar, and the pages of the open section show
+   as tabs underneath. On a phone they move to a bar at the bottom, always with their labels.
+   Every page of the app is in exactly one place: the table in DESIGN.md lists them. #}
+{% set sections = [
+  ("explore", "Explore", "compass", "/", [
+      ("/", "map", "Map", "map"), ("/welcome", "home", "Home", "home"), ("/heatmap", "heatmap", "Heat map", "flame")]),
+  ("hunts", "Hunts", "target", "/hunts", [
+      ("/hunts", "hunts", "Hunts", "target"), ("/riddles", "riddles", "Riddles", "puzzle"),
+      ("/wanderer", "wanderer", "Wandering treasure", "sparkles")]),
+  ("community", "Community", "users", "/community", [
+      ("/community", "community", "Community", "users"), ("/travelers", "travelers", "Travelers", "globe"),
+      ("/leaderboard", "leaderboard", "Leaderboard", "trophy")]),
+  ("quest", "My Quest", "backpack", "/trails", [
+      ("/trails", "trails", "My trails", "route"), ("/territory", "territory", "Territory", "flag"),
+      ("/health", "health", "Health", "pulse"), ("/report", "report", "Weekly report", "report"),
+      ("/collection", "collection", "Collection", "gem")]),
 ] %}
-{% set main_links = [("/", "map", "Map"), ("/hunts", "hunts", "Hunts"), ("/community", "community", "Community")] %}
-{% set ns = namespace(here=None) %}
-{% for _, items in menu_groups %}{% for href, key, label in items %}{% if key == active %}{% set ns.here = label %}{% endif %}{% endfor %}{% endfor %}
+{# More: (group, [(href, key, label, icon, one line, colour)]) #}
+{% set more_groups = [
+  ("Create", [("/upload", "upload", "Hide a treasure", "hide", "Put a treasure on the map", "reward")]),
+  ("Play", [("/ghost", "ghost", "Ghost race", "ghost", "Race your own best walk", "game"),
+            ("/team", "team", "Team treasures", "users", "Open a chest together", "game"),
+            ("/box", "box", "Treasure boxes", "package", "Real boxes with a code", "reward")]),
+  ("Inventory & shop", [("/shop", "shop", "Shop", "store", "Spend your coins", "reward")]),
+  ("Accessibility", [("/eyes-free", "eyes-free", "Eyes-free mode", "eye-off", "Walk by sound, not by screen", "map")]),
+  ("Account", [("/login", "account", "Account", "user", "Your profile and settings", "")]),
+] %}
+{% set ns = namespace(section=None, more=False) %}
+{% for key, _, _, _, pages in sections %}{% for _, page, _, _ in pages %}{% if page == active %}{% set ns.section = key %}{% endif %}{% endfor %}{% endfor %}
+{% for _, items in more_groups %}{% for _, page, _, _, _, _ in items %}{% if page == active %}{% set ns.more = True %}{% endif %}{% endfor %}{% endfor %}
+<a class="visually-hidden skip-link" href="#main-start">Skip to content</a>
 <header class="topbar">
-  <a class="brand" href="/welcome">
+  <a class="brand" href="/" aria-label="StepQuest: Explore">
     <span class="brand__mark sprite sprite--coin" aria-hidden="true"></span>
     <span class="brand__name">StepQuest</span>
   </a>
-  <nav class="topbar__nav" aria-label="Main">
-    {% for href, key, label in main_links %}
-    <a href="{{ href }}" class="{{ 'is-active' if active == key }}">{{ label }}</a>
+  <nav class="nav" aria-label="Main">
+    {% for key, label, icon, href, _ in sections %}
+    <a href="{{ href }}" class="nav__item" {% if ns.section == key %}aria-current="page"{% endif %}>
+      <span class="px-icon px-icon--{{ icon }}" aria-hidden="true"></span>{{ label }}</a>
     {% endfor %}
-    <div class="menu" id="mainMenu">
-      <button type="button" class="menu__button{{ ' is-active' if ns.here }}" id="menuButton"
-              aria-expanded="false" aria-controls="menuPanel" aria-haspopup="true">
-        <span class="menu__icon" aria-hidden="true"></span>
-        <span class="menu__label">{{ ns.here or "Menu" }}</span>
+    <div class="more" id="more">
+      <button type="button" class="nav__item more__button{{ ' is-active' if ns.more }}" id="moreButton"
+              aria-expanded="false" aria-controls="morePanel" aria-haspopup="true">
+        <span class="px-icon px-icon--grid" aria-hidden="true"></span>More
       </button>
-      <div class="menu__panel" id="menuPanel" hidden>
-        {# on a phone the bar only has room for the menu, so the main pages are here too #}
-        <p class="menu__group menu__small-only">Main</p>
-        <ul class="menu__small-only">
-          {% for href, key, label in main_links %}
-          <li><a href="{{ href }}" class="{{ 'is-active' if active == key }}">{{ label }}</a></li>
-          {% endfor %}
-        </ul>
-        {# B: each group in its own box, so wide screens can show them side by side (no scrolling) #}
-        <div class="menu__columns">
-        {% for group, items in menu_groups %}
-        <div class="menu__section">
-          <p class="menu__group">{{ group }}</p>
+      <div class="more__panel" id="morePanel" role="menu" aria-label="More" hidden>
+        {% for group, items in more_groups %}
+        <div class="more__section">
+          <p class="more__group">{{ group }}</p>
           <ul>
-            {% for href, key, label in items %}
-            <li><a href="{{ href }}" class="{{ 'is-active' if active == key }}">{{ label }}</a></li>
+            {% for href, key, label, icon, line, tone in items %}
+            <li><a href="{{ href }}" role="menuitem" class="more__link{{ ' more__link--' ~ tone if tone }}" {% if active == key %}aria-current="page"{% endif %}>
+              <span class="more__icon"><span class="px-icon px-icon--{{ icon }}" aria-hidden="true"></span></span>
+              <strong>{{ label }}</strong><small>{{ line }}</small></a></li>
             {% endfor %}
           </ul>
         </div>
         {% endfor %}
-        </div>
       </div>
     </div>
   </nav>
-  {% include "_bell.html" %}{# B: notifications, only shown when logged in #}
+  <div class="topbar__end">
+    <a href="/upload" class="hide-btn" aria-label="Hide a treasure">
+      <span class="px-icon px-icon--plus" aria-hidden="true"></span><span class="hide-btn__label">Hide a treasure</span>
+    </a>
+    {% include "_bell.html" %}{# B: notifications, only shown when logged in #}
+    <a href="/login" class="avatar-link{{ ' is-active' if active == 'account' }}" id="avatarLink" title="Account">
+      <span class="px-icon px-icon--user" aria-hidden="true" id="avatarIcon"></span>
+      <span id="avatarInitial" hidden></span>
+      <span class="visually-hidden">Account</span>
+    </a>
+  </div>
 </header>
+{# The pages of this section, as tabs (only when the section has more than one) #}
+{% for key, label, _, _, pages in sections %}{% if ns.section == key and pages|length > 1 %}
+<nav class="subnav" aria-label="{{ label }}">
+  {% for href, page, page_label, icon in pages %}
+  <a href="{{ href }}" {% if active == page %}aria-current="page"{% endif %}><span class="px-icon px-icon--{{ icon }}" aria-hidden="true"></span>{{ page_label }}</a>
+  {% endfor %}
+</nav>
+{% endif %}{% endfor %}
+<span id="main-start"></span>
+
+{# Phone: the same five at the bottom. More opens the same panel, as a sheet. #}
+<nav class="bottom-nav" aria-label="Main">
+  {% for key, label, icon, href, _ in sections %}
+  <a href="{{ href }}" class="nav__item" {% if ns.section == key %}aria-current="page"{% endif %}>
+    <span class="px-icon px-icon--{{ icon }}" aria-hidden="true"></span>{{ label }}</a>
+  {% endfor %}
+  <button type="button" class="nav__item more__button{{ ' is-active' if ns.more }}" id="moreButtonBottom"
+          aria-expanded="false" aria-controls="morePanel" aria-haspopup="true">
+    <span class="px-icon px-icon--grid" aria-hidden="true"></span>More
+  </button>
+</nav>
+<div class="more__scrim" id="moreScrim" hidden></div>
+{% if active not in ("upload", "eyes-free", "map") %}{# not on its own page, not in Eyes-free mode, and the map has its own #}
+<a href="/upload" class="fab"><span class="px-icon px-icon--hide" aria-hidden="true"></span>Hide treasure</a>
+{% endif %}
 <script>
-  // B: open and close the menu. It closes on Escape, on a click outside, and when you pick a page.
+  // B: open and close "More". It closes on Escape, on a tap outside, and when you pick a page.
   (function () {
-    const menu = document.getElementById("mainMenu");
-    const button = document.getElementById("menuButton");
-    const panel = document.getElementById("menuPanel");
-    if (!menu) return;
-    function setOpen(open, focus) {
+    const panel = document.getElementById("morePanel");
+    const scrim = document.getElementById("moreScrim");
+    const buttons = [document.getElementById("moreButton"), document.getElementById("moreButtonBottom")];
+    if (!panel) return;
+    let opener = null;
+    function setOpen(open, button) {
       panel.hidden = !open;
-      button.setAttribute("aria-expanded", String(open));
-      if (open && focus) [...panel.querySelectorAll("a")].find(a => a.offsetParent !== null)?.focus();
+      scrim.hidden = !open;
+      buttons.forEach(b => b.setAttribute("aria-expanded", String(open && b === button)));
+      if (open) {
+        opener = button;
+        panel.querySelector("a")?.focus();
+      } else if (opener) {
+        opener.focus();
+        opener = null;
+      }
     }
-    button.addEventListener("click", () => setOpen(panel.hidden, false));
-    button.addEventListener("keydown", event => {
-      if (event.key === "ArrowDown") { event.preventDefault(); setOpen(true, true); }
+    buttons.forEach(button => button.addEventListener("click", event => {
+      event.stopPropagation();
+      setOpen(panel.hidden, button);
+    }));
+    scrim.addEventListener("click", () => setOpen(false));
+    document.addEventListener("click", event => {
+      if (!panel.hidden && !panel.contains(event.target)) { panel.hidden = true; scrim.hidden = true;
+        buttons.forEach(b => b.setAttribute("aria-expanded", "false")); }
     });
-    document.addEventListener("click", event => { if (!menu.contains(event.target)) setOpen(false); });
     document.addEventListener("keydown", event => {
-      if (event.key === "Escape" && !panel.hidden) { setOpen(false); button.focus(); }
+      if (event.key === "Escape" && !panel.hidden) setOpen(false);
     });
+
+    // The round "you" button shows your first letter once we know who you are
+    fetch("/api/me").then(r => r.ok ? r.json() : null).then(data => {
+      const name = data && (data.username || (data.user && data.user.username));
+      if (!name) return;
+      const initial = document.getElementById("avatarInitial");
+      initial.textContent = name.slice(0, 1);
+      initial.hidden = false;
+      document.getElementById("avatarIcon").hidden = true;
+      document.getElementById("avatarLink").title = `Account: ${name}`;
+    }).catch(() => {});
   })();
 </script>
 {% if presenter %}{% include "_presenter.html" %}{% endif %}{# B: presenter mode (presenter.py) #}

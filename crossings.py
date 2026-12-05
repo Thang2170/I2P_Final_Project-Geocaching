@@ -162,3 +162,11 @@ def parse_crossings(data):
         except (KeyError, TypeError, ValueError):
             raise ValueError("every crossing needs id, lat and lon") from None
     return clean
+
+
+def problem_text(has_manual):
+    """B: what the map says when the crossing lookup failed: plain words, never the technical
+    reason (that goes to the server log). The route itself always keeps working."""
+    if has_manual:
+        return "Showing only the crossings StepQuest added. Look out for other crossings yourself."
+    return "We couldn't load crossing info for this route. The route still works: look out for crossings yourself."

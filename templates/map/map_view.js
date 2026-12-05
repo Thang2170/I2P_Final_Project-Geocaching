@@ -8,16 +8,15 @@
     // Colour satellite photos, with street and place names drawn on top
     // (photos alone have no names, which makes a walking route hard to follow).
     const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
-    L.tileLayer(`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`, {
-      maxZoom: 19,
-      attribution: "Imagery &copy; Esri, Maxar, Earthstar Geographics"
-    }).addTo(map);
-    L.tileLayer(`${ESRI}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`, {
-      maxZoom: 19
-    }).addTo(map);
-    L.tileLayer(`${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`, {
-      maxZoom: 19
-    }).addTo(map);
+    // B: kept together as one layer, so the layers button (map_ui.js) can switch map styles
+    const satelliteLayer = L.layerGroup([
+      L.tileLayer(`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`, {
+        maxZoom: 19,
+        attribution: "Imagery &copy; Esri, Maxar, Earthstar Geographics"
+      }),
+      L.tileLayer(`${ESRI}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 19 }),
+      L.tileLayer(`${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 19 })
+    ]).addTo(map);
 
     // ------------------------------------------------------------ treasure pins
 
@@ -101,6 +100,7 @@
           }
           markMissingPin(t.id);  // B: "maybe missing" pins are greyed (not_found.js)
           if (t.value && t.value.prize) markPrize(t.id, t.value.prize);  // B: a player prize (prize.js)
+          markPinKind(t.id);  // B: available / found / rare badge (map_ui.js)
         }
         if (foundIds.has(treasure.id)) showTick(huntMarker);  // you found them all: even this one is ticked
         // B: /?treasure=<id> (from the welcome page) opens that treasure's board.
@@ -193,12 +193,15 @@
     // Ask for the treasure's photo; Python answers 404 when there is none, and the
     // picture stays hidden. Only reload when it is a different treasure.
     const boardPhoto = document.getElementById("boardPhoto");
-    boardPhoto.addEventListener("load", () => { boardPhoto.hidden = false; });
-    boardPhoto.addEventListener("error", () => { boardPhoto.hidden = true; });
+    // B: no photo: a designed placeholder ("No photo yet"), never an empty box
+    const boardPhotoNone = document.getElementById("boardPhotoNone");
+    boardPhoto.addEventListener("load", () => { boardPhoto.hidden = false; boardPhotoNone.hidden = true; });
+    boardPhoto.addEventListener("error", () => { boardPhoto.hidden = true; boardPhotoNone.hidden = false; });
     function showBoardPhoto(treasureId) {
       const url = `/api/treasures/${treasureId}/photo`;
       if (boardPhoto.getAttribute("src") === url) return;
       boardPhoto.hidden = true;
+      boardPhotoNone.hidden = true;
       boardPhoto.src = url;
     }
 
@@ -252,6 +255,7 @@
           showTick(marker);
           if (selectedTreasure && selectedTreasure.id === treasureId) { showBoardStars(treasureId); showBoardWorth(treasureId); }
           pin?.classList.remove("pin--bounty");  // B: found: no bounty for you any more
+          markPinKind(treasureId);
           if (treasureId === huntId) {
             routeTarget = null;  // nothing to walk to until you tap another treasure
             routeVia = null;

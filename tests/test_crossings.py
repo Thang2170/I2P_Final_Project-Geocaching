@@ -136,7 +136,10 @@ class TestCrossingApi(unittest.TestCase):
             r = self.client.post("/api/crossings", json={"path": PATH})
         data = r.get_json()
         self.assertEqual((r.status_code, data["crossings"], data["source"]), (200, [], "unavailable"))
-        self.assertIn("No crossing warnings", data["warning"])
+        # B: plain words for the player (never the technical reason), and a Try again button
+        self.assertIn("couldn't load crossing info", data["warning"])
+        self.assertNotIn("ConnectionError", data["warning"])
+        self.assertTrue(data["retry"])
 
     def test_after_a_failure_overpass_is_not_asked_again_for_a_while(self):
         with patch("crossings.requests.post", side_effect=requests.ConnectionError()) as post:

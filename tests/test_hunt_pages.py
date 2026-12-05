@@ -21,7 +21,7 @@ class TestHuntPages(unittest.TestCase):
         self.client.post("/api/register", json={"username": "pagecheck", "password": "secret1"})  # B: login needed
         html = self.client.get("/hunts").get_data(as_text=True)
         self.assertIn("css/app.css", html)
-        self.assertIn('href="/hunts" class="is-active"', html)
+        self.assertIn('<a href="/hunts" aria-current="page">', html)  # B: its tab in the section's tabs
 
     def test_other_pages_link_to_hunts(self):
         for path in ["/upload", "/login", "/shop"]:

@@ -372,9 +372,12 @@ class PagesTest(PlayApiCase):
             self.assertEqual(self.app.test_client().get(path).status_code, 302, path)
 
     def test_the_menu_links_them(self):
-        page = self.player("ann").get("/riddles").get_data(as_text=True)
-        for path in ("/box", "/wanderer", "/ghost", "/team", "/travelers", "/eyes-free"):
+        # B: More has box, ghost, team and eyes-free; Wandering treasure is a Hunts tab, Travelers a Community tab
+        ann = self.player("ann")
+        page = ann.get("/riddles").get_data(as_text=True)
+        for path in ("/box", "/wanderer", "/ghost", "/team", "/eyes-free"):
             self.assertIn(f'href="{path}"', page)
+        self.assertIn('href="/travelers"', ann.get("/community").get_data(as_text=True))
 
 
 if __name__ == "__main__":

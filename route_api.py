@@ -9,7 +9,7 @@ app.py only needs two lines:
 
 import time
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 
 from routing import check_point, drop_reached_via, get_random_route, get_route, parse_points
 from weather_api import public_choice, weather_for
@@ -80,7 +80,7 @@ def _add_access_note(route, access):
 
 # ------------------------------------------------------------ street crossings (Feature 7)
 
-from crossings import (CrossingError, bounding_box, check_path, crossings_on_route,  # noqa: E402
+from crossings import (CrossingError, bounding_box, check_path, crossings_on_route, problem_text,  # noqa: E402
                        fetch_crossings, parse_crossings, warning_for)
 from crossing_marks import all_manual  # noqa: E402
 from live_positions import parse_position  # noqa: E402
@@ -129,10 +129,10 @@ def api_crossings():
     try:
         found = crossings_on_route(path, _crossings_near(path))
     except CrossingError as err:
-        if manual:
-            return jsonify(crossings=manual, source="stepquest",
-                           warning=f"Only crossings added by StepQuest right now ({err}).")
-        return jsonify(crossings=[], source="unavailable", warning=f"No crossing warnings right now: {err}")
+        # B: the reason goes to the log; the player gets plain words and a Try again button
+        current_app.logger.warning("Crossing lookup failed: %s", err)
+        return jsonify(crossings=manual, source="stepquest" if manual else "unavailable",
+                       warning=problem_text(bool(manual)), retry=True)
     return jsonify(crossings=manual + found, source="openstreetmap")
 
 

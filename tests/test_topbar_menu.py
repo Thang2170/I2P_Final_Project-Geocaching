@@ -1,47 +1,84 @@
-"""B: the top bar keeps Map, Hunts and Community; every other page is in the Menu."""
+"""B: the navigation has five places: Explore, Hunts, Community, My Quest and More (_topbar.html).
+
+Every page of the app is in exactly one of them (DESIGN.md has the table), the open section shows
+its pages as tabs, and phones get the same five at the bottom.
+"""
 
 import re
 import unittest
 
 from app import create_app
 
-MENU_PAGES = ("/upload", "/riddles", "/territory", "/trails", "/health", "/report", "/collection", "/shop",
-              "/login", "/leaderboard", "/heatmap")
+# every page, and the place it lives in
+PLACES = {
+    "Explore": ["/", "/welcome", "/heatmap"],
+    "Hunts": ["/hunts", "/riddles", "/wanderer"],
+    "Community": ["/community", "/travelers", "/leaderboard"],
+    "My Quest": ["/trails", "/territory", "/health", "/report", "/collection"],
+    "More": ["/upload", "/ghost", "/team", "/box", "/shop", "/eyes-free", "/login"],
+}
 
 
-class TopbarMenuTest(unittest.TestCase):
+class NavigationTest(unittest.TestCase):
     def setUp(self):
         self.app = create_app("sqlite:///:memory:")
         self.client = self.app.test_client()
         self.client.post("/api/register", json={"username": "ann", "password": "secret1"})
 
-    def bar(self, path):
-        html = self.client.get(path).get_data(as_text=True)
+    def page(self, path):
+        return self.client.get(path).get_data(as_text=True)
+
+    def top(self, html):
         return html.split('<header class="topbar">', 1)[1].split("</header>", 1)[0]
 
-    def test_bar_and_menu(self):
-        bar = self.bar("/")
-        outside = bar.split('<div class="menu"', 1)[0]
-        panel = bar.split('id="menuPanel"', 1)[1]
-        self.assertEqual(re.findall(r'href="([^"]+)"', outside), ["/welcome", "/", "/hunts", "/community"])
-        for href in MENU_PAGES:
-            self.assertIn(f'href="{href}"', panel)
-        self.assertIn('aria-controls="menuPanel"', bar)
-        self.assertIn('aria-expanded="false"', bar)
-        self.assertIn('id="menuPanel" hidden', bar)
+    def test_five_places_top_and_bottom(self):
+        html = self.page("/hunts")
+        top = self.top(html)
+        main = top.split('<nav class="nav"', 1)[1].split('<div class="more"', 1)[0]
+        self.assertEqual(re.findall(r'href="([^"]+)"', main), ["/", "/hunts", "/community", "/trails"])
+        self.assertIn('id="moreButton"', top)
+        bottom = html.split('<nav class="bottom-nav"', 1)[1].split("</nav>", 1)[0]
+        self.assertEqual(re.findall(r'href="([^"]+)"', bottom), ["/", "/hunts", "/community", "/trails"])
+        self.assertIn(">\n    <span class=\"px-icon px-icon--grid\" aria-hidden=\"true\"></span>More", bottom)
 
-    def test_the_button_names_the_page_you_are_on(self):
-        self.assertIn('<span class="menu__label">Shop</span>', self.bar("/shop"))
-        self.assertIn('menu__button is-active', self.bar("/shop"))
-        self.assertIn('<span class="menu__label">My trails</span>', self.bar("/trails"))
-        self.assertIn('<span class="menu__label">Weekly report</span>', self.bar("/report"))
-        self.assertIn('<span class="menu__label">Menu</span>', self.bar("/"))  # Map is in the bar itself
-        self.assertIn('href="/" class="is-active"', self.bar("/"))
+    def test_every_page_is_reachable_and_lights_up_its_place(self):
+        html = self.page("/")
+        panel = html.split('id="morePanel"', 1)[1].split("</nav>", 1)[0]
+        for href in PLACES["More"]:
+            self.assertIn(f'href="{href}"', panel)
+        labels = {"Explore": "Explore", "Hunts": "Hunts", "Community": "Community", "My Quest": "My Quest"}
+        for place, pages in PLACES.items():
+            for path in pages:
+                html = self.page(path)
+                with self.subTest(path=path):
+                    if place == "More":
+                        self.assertIn('more__button is-active', html)
+                        self.assertIn(f'href="{path}" role="menuitem"', html)
+                    else:
+                        current = re.findall(r'class="nav__item" aria-current="page">\s*<span[^>]*></span>([^<]+)</a>', self.top(html))
+                        self.assertEqual(current, [labels[place]])
+                        # its section's tabs, with this page chosen
+                        tabs = html.split('<nav class="subnav"', 1)[1].split("</nav>", 1)[0]
+                        self.assertIn(f'<a href="{path}" aria-current="page">', tabs)
+
+    def test_more_starts_closed_and_says_so(self):
+        top = self.top(self.page("/"))
+        self.assertIn('aria-controls="morePanel"', top)
+        self.assertIn('aria-expanded="false"', top)
+        self.assertIn('id="morePanel" role="menu" aria-label="More" hidden', top)
+
+    def test_hide_a_treasure_is_always_one_tap_away(self):
+        html = self.page("/hunts")
+        self.assertIn('class="hide-btn" aria-label="Hide a treasure"', html)
+        self.assertIn('<a href="/upload" class="fab">', html)
+        for path in ("/upload", "/eyes-free", "/"):  # its own page, Eyes-free mode, and the map (its own button)
+            self.assertNotIn('class="fab"', self.page(path))
 
     def test_phone_layout(self):
-        css = self.client.get("/static/css/app.css").get_data(as_text=True)
-        self.assertIn(".topbar__nav > a { display: none; }", css)
-        self.assertIn(".menu__small-only { display: block; }", css)
+        css = self.client.get("/static/css/design.css").get_data(as_text=True)
+        self.assertIn("@media (max-width: 1023px)", css)
+        self.assertIn(".bottom-nav {\n    position: fixed;", css)
+        self.assertIn("env(safe-area-inset-bottom)", css)
 
 
 if __name__ == "__main__":
