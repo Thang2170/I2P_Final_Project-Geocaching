@@ -65,7 +65,7 @@ class PagesTest(unittest.TestCase):
         self.assertEqual(res.status_code, 404)
         html = res.get_data(as_text=True)
         self.assertIn("Nothing here", html)
-        self.assertIn('id="menuButton"', html)  # the normal top bar, so you can find your way back
+        self.assertIn('id="moreButton"', html)  # the normal navigation, so you can find your way back
         self.assertEqual(c.get("/api/no-such-thing").get_json(), {"error": "Not found"})
         wrong = c.delete("/api/leaderboard")
         self.assertEqual(wrong.status_code, 405)

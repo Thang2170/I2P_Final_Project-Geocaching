@@ -37,7 +37,7 @@ class TestLeaderboardApi(unittest.TestCase):
     def test_page_uses_shared_style_and_is_highlighted(self):
         html = self.client.get("/leaderboard").get_data(as_text=True)
         self.assertIn("css/app.css", html)
-        self.assertIn('href="/leaderboard" class="is-active"', html)
+        self.assertIn('<a href="/leaderboard" aria-current="page">', html)  # B: its tab in the section's tabs
 
     def test_no_players_gives_an_empty_list(self):
         self.assertEqual(self.client.get("/api/leaderboard").get_json(), [])

@@ -1,16 +1,19 @@
 {# Shared <head> lines: phone-friendly viewport, the pixel fonts, pixel.css and app.css. #}
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#17332d">  {# phone browser bar matches the top bar #}
+<meta name="theme-color" content="#173F35">  {# phone browser bar matches the top bar #}
 {# Press Start 2P for headings and buttons, VT323 for reading text. B: served by StepQuest itself
    (static/vendor/README.md), so the pixel look works without Google Fonts, and offline. #}
 <link rel="preload" href="{{ url_for('static', filename='vendor/fonts/PressStart2P-Regular.ttf') }}" as="font" type="font/ttf" crossorigin>
-<link rel="preload" href="{{ url_for('static', filename='vendor/fonts/VT323-Regular.ttf') }}" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fonts/fonts.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/pixel.css') }}">
 {# A: the bigger sprites, made by pixel_art.py (python pixel_art.py) #}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/sprites.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+{# B: the design system (Inter, rounded cards, Lucide icons, the five-place navigation). Loaded last, so it
+   decides; the pixel art (logo, chests, explorer, landscape) stays. See static/css/design.css. #}
+<link rel="preload" href="{{ url_for('static', filename='vendor/fonts/InterVariable.woff2') }}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/design.css') }}">
 {# A: every <select> gets the pixel dropdown look (static/js/fancy_select.js); the real one stays for the form #}
 <script src="{{ url_for('static', filename='js/fancy_select.js') }}" defer></script>
 {# B: install StepQuest like an app (pwa_api.py): the manifest, the icon, and the service worker #}

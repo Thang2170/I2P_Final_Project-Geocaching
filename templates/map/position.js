@@ -18,7 +18,7 @@
     function youIcon() {
       return L.divIcon({
         className: goldPin ? "you-marker you-marker--gold" : "you-marker",
-        html: '<span class="sprite sprite--explorer"></span>',
+        html: '<span class="you-dot" aria-hidden="true"></span><span class="sprite sprite--explorer"></span>',
         iconSize: [48, 48],
         iconAnchor: [24, 46]
       });
@@ -187,7 +187,12 @@
           window.gpsAccuracy = pos.coords.accuracy;  // B: metres; Python decides what it allows
           showPosition(pos.coords.latitude, pos.coords.longitude);
         },
-        err => { statusBox.textContent = "Location problem: " + err.message; },
+        // B: plain words instead of the browser's message ("User denied Geolocation")
+        err => {
+          statusBox.textContent = err.code === 1
+            ? "Location is off for StepQuest. Allow it in your browser's site settings, then reload."
+            : "We can't find you right now. Move into the open or check that location is on.";
+        },
         { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 }
       );
     }

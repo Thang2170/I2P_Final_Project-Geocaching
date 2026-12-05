@@ -32,9 +32,26 @@
           L.marker([c.lat, c.lon], { icon: crossingIcon, interactive: false, title: c.kind }).addTo(crossingLayer);
         }
         const n = routeCrossings.length;
-        crossingInfo.textContent = data.warning
-          || (n ? `${n} street crossing${n === 1 ? "" : "s"} on this route: we'll warn you before each one.`
-                : "No street crossings on this route.");
+        // B: when the lookup failed, Python writes plain words and says a retry may help: a calm
+        // note with "Try again" (the route keeps working either way)
+        crossingInfo.replaceChildren();
+        crossingInfo.classList.toggle("crossing-note", Boolean(data.retry));
+        if (data.retry) {
+          const icon = document.createElement("span");
+          icon.className = "px-icon px-icon--alert";
+          icon.setAttribute("aria-hidden", "true");
+          const words = document.createElement("span");
+          words.textContent = data.warning;
+          const again = document.createElement("button");
+          again.type = "button";
+          again.textContent = "Try again";
+          again.addEventListener("click", () => { again.disabled = true; loadCrossings(path); });
+          crossingInfo.append(icon, words, again);
+        } else {
+          crossingInfo.textContent = data.warning
+            || (n ? `${n} street crossing${n === 1 ? "" : "s"} on this route: we'll warn you before each one.`
+                  : "No street crossings on this route.");
+        }
         crossingInfo.hidden = false;
       } catch (err) {
         console.error("Crossings failed:", err);  // the route still works without warnings

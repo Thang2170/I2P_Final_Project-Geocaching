@@ -25,7 +25,7 @@ class TestShopPages(unittest.TestCase):
     def test_shop_page_uses_shared_style_and_is_highlighted(self):
         html = self.html("/shop")
         self.assertIn("css/app.css", html)
-        self.assertIn('href="/shop" class="is-active"', html)
+        self.assertIn('href="/shop" role="menuitem" class="more__link more__link--reward" aria-current="page"', html)  # B: in More
 
     def test_other_pages_link_to_the_shop(self):
         for path in ["/upload", "/login"]:
