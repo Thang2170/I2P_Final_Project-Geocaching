@@ -7,6 +7,7 @@ app.py only needs two lines:
     app.register_blueprint(route_api)
 """
 
+import math
 import time
 
 from flask import Blueprint, current_app, jsonify, request
@@ -80,9 +81,11 @@ def _add_access_note(route, access):
 
 # ------------------------------------------------------------ street crossings (Feature 7)
 
-from crossings import (CrossingError, bounding_box, check_path, crossings_on_route, problem_text,  # noqa: E402
-                       fetch_crossings, parse_crossings, warning_for)
+from crossings import (CrossingError, bounding_box, check_path, crossings_on_route, fetch_box, problem_text,  # noqa: E402
+                       parse_crossings, warning_for)
 from crossing_marks import all_manual  # noqa: E402
+from saved_crossings import area_for, grow  # noqa: E402
+from crossing_store import remember, stored_for  # noqa: E402
 from live_positions import parse_position  # noqa: E402
 
 # Overpass is a free, shared service: remember answers for the same area instead of asking
@@ -91,8 +94,23 @@ _crossing_cache = {}
 CACHE_SIZE = 50
 
 
-OVERPASS_PAUSE_S = 300   # after every Overpass server failed, don't make players wait again for 5 min
+# B: after every Overpass server failed, wait this long before asking again (the Try again button
+# counts it down). Short, so a player can retry soon; the saved crossings cover the campus anyway.
+OVERPASS_PAUSE_S = 5
 _overpass_down_until = 0.0
+
+
+def saved_crossings_for(box):
+    """B: the saved crossings (crossings_data.py) when a saved area holds this whole box, else None."""
+    import crossings_data
+    if area_for(crossings_data.AREAS, box) is None:
+        return None
+    return list(crossings_data.CROSSINGS)
+
+
+def retry_in_s():
+    """B: whole seconds until Overpass may be asked again (at least 1)."""
+    return max(1, math.ceil(_overpass_down_until - time.time()))
 
 
 def _crossings_near(path):
@@ -101,11 +119,15 @@ def _crossings_near(path):
     if key not in _crossing_cache and time.time() < _overpass_down_until:
         raise CrossingError("OpenStreetMap was unreachable a moment ago")
     if key not in _crossing_cache:
+        # B: ask for a little more than the route, and keep the answer in the database
+        # (crossing_store.py), so the next walk nearby needs no outside request
+        area = grow(bounding_box(path))
         try:
-            found = fetch_crossings(path)
+            found = fetch_box(area)
         except CrossingError:
             _overpass_down_until = time.time() + OVERPASS_PAUSE_S
             raise
+        remember(area, found)
         if len(_crossing_cache) >= CACHE_SIZE:
             _crossing_cache.pop(next(iter(_crossing_cache)))
         _crossing_cache[key] = found
@@ -126,13 +148,23 @@ def api_crossings():
         return jsonify(error=str(err)), 400
     # Crossings an admin added by hand come first: they work even when OpenStreetMap is down
     manual = crossings_on_route(path, all_manual())
+    # B: a route inside a saved area (crossings_data.py) needs no outside request at all
+    saved = saved_crossings_for(bounding_box(path))
+    if saved is not None:
+        return jsonify(crossings=manual + crossings_on_route(path, saved), source="saved")
+    # B: ...nor does one where an earlier walk kept the crossings (crossing_store.py), while fresh
+    kept = stored_for(bounding_box(path))
+    if kept is not None and kept[1]:
+        return jsonify(crossings=manual + crossings_on_route(path, kept[0]), source="saved")
     try:
         found = crossings_on_route(path, _crossings_near(path))
     except CrossingError as err:
         # B: the reason goes to the log; the player gets plain words and a Try again button
         current_app.logger.warning("Crossing lookup failed: %s", err)
+        if kept is not None:  # B: old kept crossings are better than none
+            return jsonify(crossings=manual + crossings_on_route(path, kept[0]), source="saved")
         return jsonify(crossings=manual, source="stepquest" if manual else "unavailable",
-                       warning=problem_text(bool(manual)), retry=True)
+                       warning=problem_text(bool(manual)), retry=True, retry_in_s=retry_in_s())
     return jsonify(crossings=manual + found, source="openstreetmap")
 
 

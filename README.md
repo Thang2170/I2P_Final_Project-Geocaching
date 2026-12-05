@@ -177,6 +177,27 @@ https://YOUR_COMPUTER_IP:5000/
 The local development certificate is temporary and not trusted by the phone. Continue past the browser's certificate warning, then allow location access. This HTTPS setup is for local testing only; use a trusted certificate or HTTPS hosting for production.
 
 
+## Street-crossing warnings
+
+The map warns you before each street crossing on your route. The crossings come from
+OpenStreetMap's free Overpass servers, which are often overloaded (and refuse some cloud hosts),
+so the crossings of the area where people play are saved inside the app:
+
+```powershell
+python save_crossings.py                              # NTHU and the streets around it
+python save_crossings.py 24.78 120.98 24.80 121.01    # or any area: south west north east
+```
+
+It keeps trying (6 times, 20 s apart) until a server answers, then writes `crossings_data.py`.
+Commit that file: routes inside a saved area then need no outside request, on the live site too.
+Run it again now and then for new crossings.
+
+Routes elsewhere fill in by themselves: when Overpass answers for one, the crossings of a slightly
+bigger area around it (about 330 m more on each side) are kept in the database (`crossing_store.py`),
+so the next walk nearby needs no outside request. Kept areas are asked for again after 30 days,
+and old ones still help if Overpass is down. If there is nothing kept and Overpass fails, the map
+says so and offers "Try again" after 5 seconds.
+
 ## Roadmap Ideas
  
 The modular design makes it straightforward to extend StepQuest with:

@@ -118,6 +118,10 @@ class TestCrossingApi(unittest.TestCase):
         route_api._crossing_cache.clear()
         route_api._overpass_down_until = 0.0
         self.addCleanup(route_api._crossing_cache.clear)
+        # B: these tests are about Overpass, so the saved crossings (crossings_data.py) stay out
+        saved = patch("route_api.saved_crossings_for", return_value=None)
+        saved.start()
+        self.addCleanup(saved.stop)
 
     def test_route_crossings(self):
         with patch("crossings.requests.post", return_value=overpass_answer(elements=ELEMENTS)):
@@ -140,6 +144,7 @@ class TestCrossingApi(unittest.TestCase):
         self.assertIn("couldn't load crossing info", data["warning"])
         self.assertNotIn("ConnectionError", data["warning"])
         self.assertTrue(data["retry"])
+        self.assertEqual(data["retry_in_s"], 5)  # B: Try again works after a few seconds
 
     def test_after_a_failure_overpass_is_not_asked_again_for_a_while(self):
         with patch("crossings.requests.post", side_effect=requests.ConnectionError()) as post:
@@ -184,8 +189,11 @@ class TestManualCrossings(unittest.TestCase):
         self.player.post("/api/register", json={"username": "bao", "password": "secret1"})
         route_api._crossing_cache.clear()
         route_api._overpass_down_until = 0.0
+        self.saved = patch("route_api.saved_crossings_for", return_value=None)  # B: Overpass tests
+        self.saved.start()
 
     def tearDown(self):
+        self.saved.stop()
         self.db.session.remove()
         self.db.drop_all()
         self.db.engine.dispose()

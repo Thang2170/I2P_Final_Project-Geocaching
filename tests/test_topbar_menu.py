@@ -75,7 +75,8 @@ class NavigationTest(unittest.TestCase):
             self.assertNotIn('class="fab"', self.page(path))
 
     def test_phone_layout(self):
-        css = self.client.get("/static/css/design.css").get_data(as_text=True)
+        # (Windows checkouts may have \r\n line ends: compare the text, not the line ends)
+        css = self.client.get("/static/css/design.css").get_data(as_text=True).replace("\r\n", "\n")
         self.assertIn("@media (max-width: 1023px)", css)
         self.assertIn(".bottom-nav {\n    position: fixed;", css)
         self.assertIn("env(safe-area-inset-bottom)", css)
