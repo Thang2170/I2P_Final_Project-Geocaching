@@ -171,7 +171,7 @@ h1, h2 {
 .help-card strong {
   display: block;
   font-family: var(--font-pixel);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 400;
   line-height: 1.6;
 }
@@ -1064,7 +1064,7 @@ h1, h2 {
 .quest-log__buttons[hidden] { display: none; }
 .quest-log__msg { margin: 8px 0 0; color: var(--px-gold-light); font-size: 18px; }
 .quest-log__msg:empty { display: none; }
-.quest-log__sub { margin: 24px 0 8px; color: var(--q-text); font-family: var(--font-pixel); font-size: 10px; }
+.quest-log__sub { margin: 24px 0 8px; color: var(--q-text); font-family: var(--font-pixel); font-size: 12px; }
 
 /* Small game buttons for the dark screen */
 .qbtn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border: 0;

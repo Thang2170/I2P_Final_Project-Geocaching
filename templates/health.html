@@ -14,7 +14,7 @@
     .ai { padding: 14px 16px; background: var(--px-paper); box-shadow: var(--px-edge); font-size: 20px; }
     .ai__source { margin: 8px 0 0; font-size: 16px; }
     .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .row .btn { width: auto; margin: 0; padding: 10px 12px; font-size: 10px; }
+    .row .btn { width: auto; margin: 0; padding: 10px 12px; font-size: 12px; }
     .danger { margin-top: 12px; padding: 10px; border: 4px solid var(--px-bad); }
     .danger label { flex-basis: 100%; }
     .danger .btn { background: var(--px-bad); color: var(--px-paper); }
@@ -32,7 +32,7 @@
     <h1><span class="sprite sprite--explorer" aria-hidden="true"></span> Health</h1>
     <p class="muted">Wear the StepQuest band (an ESP32 with a heart-rate and motion sensor) on your walks.
       After a walk you see your heart rate, steps and blood oxygen, and a coach-style summary.</p>
-    <p><a href="/report"><span class="sprite sprite--icon-chart" aria-hidden="true"></span> Your weekly report</a></p>{# B: weekly_report.py #}
+    <p><a class="btn btn--ghost btn--inline" href="/report"><span class="sprite sprite--icon-chart" aria-hidden="true"></span> Your weekly report</a></p>{# B: weekly_report.py #}
     <p class="muted disclaimer">These are estimates from cheap sensors. StepQuest is a walking game, not a medical device.</p>
     <p id="message" class="message" role="status"></p>
 

@@ -130,7 +130,7 @@ html { scroll-padding-top: calc(var(--topbar-h) + 8px); }
 }
 .menu__panel[hidden] { display: none; }
 .menu__panel ul { list-style: none; margin: 0; padding: 0; }
-.menu__group { margin: 8px 16px 2px; font-family: var(--font-pixel); font-size: 10px; color: var(--px-muted); }
+.menu__group { margin: 8px 16px 2px; font-family: var(--font-pixel); font-size: 12px; color: var(--px-muted); }
 .menu__panel a {
   position: relative; display: block; padding: 6px 16px 6px 26px;
   color: var(--px-ink); font-size: 21px; text-decoration: none; white-space: nowrap;
@@ -479,7 +479,7 @@ body.is-journey .sheet { display: none; }
   margin: 0;
   color: var(--px-gold-dark);
   font-family: var(--font-pixel);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.6;
   white-space: nowrap;
   overflow: hidden;
@@ -536,7 +536,7 @@ body.is-journey .sheet { display: none; }
 
 .journey__buttons { grid-area: buttons; display: grid; gap: 8px; align-self: stretch; align-content: center; }
 
-.journey__buttons .btn { margin-top: 0; padding: 10px 8px; font-size: 11px; }
+.journey__buttons .btn { margin-top: 0; padding: 10px 8px; font-size: 12px; }
 .journey__buttons .btn[hidden] { display: none; }
 
 /* Folded: just the time, the distance left and the buttons */
@@ -782,7 +782,7 @@ input[type="file"]::file-selector-button {
               inset -4px -4px 0 0 #d8d1bd,
               inset 4px 4px 0 0 #fff;
   font-family: var(--font-pixel);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.5;
   cursor: pointer;
   transition: background-color .1s steps(2);
@@ -1075,7 +1075,7 @@ input[type="file"]:focus-visible::file-selector-button { outline: 4px solid var(
 .hunt-card__title {
   color: var(--px-gold);
   font-family: var(--font-pixel);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
@@ -1128,7 +1128,7 @@ input[type="file"]:focus-visible::file-selector-button { outline: 4px solid var(
   background: none;
   color: var(--px-muted);
   font-family: var(--font-pixel);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.6;
   cursor: pointer;
 }
@@ -1170,7 +1170,7 @@ input[type="file"]:focus-visible::file-selector-button { outline: 4px solid var(
   color: var(--px-ink);
   box-shadow: inset -4px -4px 0 0 var(--px-gold-dark);
   font-family: var(--font-pixel);
-  font-size: 10px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -1182,7 +1182,7 @@ input[type="file"]:focus-visible::file-selector-button { outline: 4px solid var(
 /* right column */
 .top__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .top__row { display: flex; gap: 12px; align-items: center; padding: 6px 4px; }
-.top__rank { min-width: 2.4em; color: var(--px-gold-dark); font-family: var(--font-pixel); font-size: 11px; }
+.top__rank { min-width: 2.4em; color: var(--px-gold-dark); font-family: var(--font-pixel); font-size: 12px; }
 .top__text { min-width: 0; }
 .top__text strong { display: block; font-size: 22px; overflow-wrap: anywhere; }
 .top__text span { display: block; color: var(--px-muted); font-size: 18px; }
@@ -1643,7 +1643,7 @@ a.player-link:focus-visible { outline: 4px solid var(--px-gold); outline-offset:
   border-bottom: 4px solid var(--px-line);
   color: var(--px-green);
   font-family: var(--font-pixel);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.5;
 }
 
@@ -1684,7 +1684,7 @@ a.player-link:focus-visible { outline: 4px solid var(--px-gold); outline-offset:
 }
 .rate-star.is-on { color: var(--px-gold); background: var(--px-ink); }
 .rate-star:focus-visible { outline: 3px solid var(--px-orange); outline-offset: 1px; }
-.rate-box__msg { margin: 6px 0 0; font-size: 11px; color: var(--px-muted); }
+.rate-box__msg { margin: 6px 0 0; font-size: 18px; color: var(--px-muted); }
 
 /* B: small buttons (Accept / Decline in the bell, Add friend on a profile) */
 .btn.btn--small {
@@ -1692,7 +1692,7 @@ a.player-link:focus-visible { outline: 4px solid var(--px-gold); outline-offset:
   width: auto;
   margin-top: 0;
   padding: 8px 12px;
-  font-size: 10px;
+  font-size: 12px;
 }
 .bell__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 14px 10px 52px; }
 .bell__actions:empty { display: none; }
@@ -1706,7 +1706,7 @@ a.player-link:focus-visible { outline: 4px solid var(--px-gold); outline-offset:
   background: var(--px-paper);
   color: var(--px-ink);
   font-family: var(--font-pixel);
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
 }
 .feed-switch__btn + .feed-switch__btn { border-left: 4px solid var(--px-ink); }
@@ -1787,7 +1787,7 @@ button.post__likes[hidden] { display: none; }
   color: var(--px-ink);
   box-shadow: 0 0 0 2px var(--px-ink);
   font-family: var(--font-pixel);
-  font-size: 10px;
+  font-size: 12px;
   cursor: pointer;
 }
 .likers__close:hover { background: #fff; }
@@ -1853,7 +1853,7 @@ button.post__likes[hidden] { display: none; }
 .board__verified { margin: 6px 0 0; font-size: 18px; color: var(--px-muted); }
 .board__verified.is-verified { color: var(--px-good); }
 /* A: the small Verify buttons on the admin board */
-.btn.btn--small { width: auto; margin: 6px 0 0; padding: 6px 10px; font-size: 10px; }
+.btn.btn--small { width: auto; margin: 6px 0 0; padding: 6px 10px; font-size: 12px; }
 .admin__checks { margin-top: 0; }
 .admin__checks li { display: block; }
 
@@ -1937,7 +1937,7 @@ button.post__likes[hidden] { display: none; }
   color: var(--px-ink);
   box-shadow: 0 0 0 3px var(--px-ink);
   font-family: var(--font-pixel);
-  font-size: 10px;
+  font-size: 12px;
   cursor: pointer;
 }
 .trail-pick:hover { background: #fff; }
@@ -1985,7 +1985,7 @@ button.post__likes[hidden] { display: none; }
   background: var(--px-line);
   color: var(--px-ink);
   font-family: var(--font-pixel);
-  font-size: 10px;
+  font-size: 12px;
 }
 .journey__zone-name[data-zone="1"],
 .journey__zone-name[data-zone="2"] { background: var(--px-green); color: var(--px-paper); }
@@ -2002,7 +2002,7 @@ button.post__likes[hidden] { display: none; }
 }
 
 .journey__cool { margin: 6px 0 0; text-align: center; }
-.journey__cool-title { margin: 0; color: var(--px-gold-dark); font-family: var(--font-pixel); font-size: 10px; }
+.journey__cool-title { margin: 0; color: var(--px-gold-dark); font-family: var(--font-pixel); font-size: 12px; }
 .journey__cool-text { margin: 2px 0 4px; font-size: 16px; }
 .journey__cool-bar { height: 10px; background: var(--px-line); }
 .journey__cool-bar span { display: block; width: 0; height: 100%; background: var(--px-green); }
@@ -2059,7 +2059,7 @@ button.post__likes[hidden] { display: none; }
   width: min(460px, 100%); max-height: 100%; overflow: auto; padding: 16px 18px;
   background: var(--px-paper); border: 6px solid var(--px-bad); box-shadow: var(--px-drop);
 }
-.safety__eyebrow { margin: 0; color: var(--px-bad); font-family: var(--font-pixel); font-size: 11px; }
+.safety__eyebrow { margin: 0; color: var(--px-bad); font-family: var(--font-pixel); font-size: 12px; }
 .safety__title { margin: 8px 0 6px; color: var(--px-bad); font-size: 26px; line-height: 1.15; }
 .safety__text { margin: 0 0 8px; font-size: 18px; }
 .safety__advice { margin: 0 0 12px; padding-left: 20px; font-size: 18px; line-height: 1.25; }
@@ -2278,3 +2278,17 @@ body.has-title-screen { position: relative; min-height: 100vh; min-height: 100dv
   min-height: 44px;
 }
 .replay-bar input[type=range] { min-height: 44px; }
+
+/* B: a button that is only as wide as its words (e.g. "Your weekly report" on the Health page) */
+.btn.btn--inline { display: inline-flex; align-items: center; gap: 8px; width: auto; text-decoration: none; }
+/* B: team / box / traveler lines on the map's info board (play_notes.py): each one a tappable link */
+.board__play { list-style: none; margin: 6px 0 0; padding: 0; }
+.board__play a { display: flex; align-items: center; min-height: 44px; padding: 4px 0; font-size: 18px;
+                 color: var(--px-ink); text-decoration-color: var(--px-gold-dark); text-underline-offset: 3px; }
+.board__play a::before { content: "▸"; margin-right: 8px; color: var(--px-gold-dark); }
+
+/* B: on wide screens the menu's groups sit in two columns, so all of it fits without scrolling */
+@media (min-width: 761px) {
+  .menu__columns { display: grid; grid-template-columns: repeat(2, auto); column-gap: 8px; }
+  .menu__section { break-inside: avoid; }
+}

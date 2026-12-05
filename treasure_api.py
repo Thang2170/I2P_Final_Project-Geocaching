@@ -91,6 +91,8 @@ def list_treasures():
     verified = verified_ids()
     collectibles = collectible_flags(user.id if user else None)
     values = current_values(treasures)  # B: what each pays right now (treasure_value.py)
+    from play_notes_api import notes_by_treasure  # B: team, box and traveler lines (play_notes.py)
+    play_notes = notes_by_treasure(user.id if user else None)
     return jsonify([{**t.to_dict(), "found_by_me": t.id in found,
                      "value": values[t.id],
                      "verified": t.id in verified,  # A: checked by an admin (demo ones always are)
@@ -100,4 +102,5 @@ def list_treasures():
                      "rating": {k: ratings.get(t.id, none)[k] for k in ("average", "count")},
                      "my_rating": mine.get(t.id),
                      "appears": appears.get(t.id),            # B: None, or a rain / night treasure
-                     "not_found": reports.get(t.id, no_reports)} for t in treasures])
+                     "not_found": reports.get(t.id, no_reports),
+                     "play": play_notes.get(t.id, [])} for t in treasures])  # B: lines for the map board
