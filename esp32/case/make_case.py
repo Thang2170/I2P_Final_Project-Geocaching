@@ -4,35 +4,61 @@ Run it from the project folder:   python esp32/case/make_case.py
 It writes these files next to this script:
   pod_print.stl     the base and the push-on lid side by side, to print in one go (Bambu Studio)
   fit_test.stl      only the bottom 5 mm of the base (about 15 minutes) to check the fit first
-  pod_assembly.glb  the whole band with every part and wire, to look at (not to print)
+  pod_assembly.glb  the whole band with every part, plug, wire and the strap, to look at (not to print)
 
 Plain Python, no extra library. Every size is a number at the top (in millimetres): change one
 and run the script again. The shape is built only from boxes: solid boxes minus hole boxes.
 
 Directions (looking at the band on your wrist):
   x = around the wrist (the way the strap runs), y = along the arm, z = up from the skin.
+
+How it goes together (see README.md):
+  * Every board has pins soldered on, with the long ends on the side away from the chips. All four
+    boards lie chips-down, so the long pins point UP and female jumper plugs push onto them.
+  * One ESP32 pin can hold only one plug, so the shared sensor wires (GND, 3V3, SDA, SCL) are
+    Y-splices: one plug at the ESP32, two (or three) at the other end.
+  * The velcro runs UNDER the hand half of the pod, in a channel, and wraps over the two bars like
+    a watch strap. The heart sensor sits in the other half, over a window, on the skin.
 """
 
+import math
 import os
 import struct
 
 # ---- your parts (measured, in mm) ---------------------------------------------------------
 SPARE = 0.5                      # extra room on each side of a part, so it slides in
-MAX30102 = (19, 14)              # green heart-rate board (x, y); its pins point up
-MPU6050 = (21, 16)               # motion board (x, y); its pins point up
+MAX30102 = (19, 14)              # green heart-rate board (x, y): sensor chip down, long pins up
+MPU6050 = (21, 16)               # motion board: chips down, long pins up
 BATTERY = (40, 30, 4)            # 403040 LiPo: 40 x 30, 4 mm thick
-TP4056 = (17, 26)                # USB-C charger board (x, y)
-C3_MINI = (18, 22.5)             # ESP32-C3 SuperMini (x, y)
-STRAP_WIDTH = 38                 # the velcro
-STRAP_SLOT = 4.5                 # slot thickness: room for velcro up to about 4 mm thick
-SLOT_LENGTH = STRAP_WIDTH + 2    # 1 mm spare at each edge of the strap
+TP4056 = (17, 26)                # USB-C charger board (typical size: measure yours)
+C3_MINI = (18, 22.5)             # ESP32-C3 SuperMini (typical size: measure yours)
+STRAP_WIDTH = 38                 # your velcro
+STRAP_THICK = 2
+STRAP_LENGTH = 300               # buckle to hook end
+HOOK_LENGTH = 45                 # the rough hook part at the end (about, from your photo)
+
+# ---- pins and jumper wires ----------------------------------------------------------------
+PCB = 1.6                        # board thickness
+PITCH = 2.54                     # pin spacing
+PIN_STRIP = 2.5                  # the black plastic strip of a pin header
+PIN_LONG = 6                     # the long pin ends, above the strip
+PLUG = 14                        # a female jumper plug pushed onto a pin
+WIRE = 1.0                       # jumper wires, drawn 1 mm thick
+USB_SHELL = 3.2                  # USB-C socket height: chips-down, the C3 and TP4056 rest on it
+UNDER_PARTS = 1.0                # the MPU6050's chips, under it once it is turned over
+TAPE = 0.3                       # insulation tape on the battery
 
 # ---- the case -----------------------------------------------------------------------------
 WALL = 3
 FLOOR = 2
 POCKET_DEPTH = 0.8               # the sensor boards sit in shallow pockets in the floor
-INNER = (44, 58, 17)             # room inside (x, y, height). 17 high: pins + wire bends
-LUG_HEIGHT = 5                   # the bars the strap goes through
+PIN_GROOVE = 0.6                 # extra room under each pin row for the short soldered pin ends
+INNER = (44, 58)                 # room inside (x, y); the height comes from the plugs, below
+STRAP_CHANNEL = STRAP_THICK + 0.5   # the strap runs under the pod's hand half in this channel
+CHANNEL_FLOOR = 1.6              # floor above that channel
+STRAP_SLOT = 4.5                 # slot between wall and bar: room for velcro up to about 4 mm thick
+SLOT_LENGTH = STRAP_WIDTH + 1.5  # a little spare at each edge of the strap
+LUG_HEIGHT = 5                   # the bars the strap wraps over
 LUG_BAR = 3
 LID_PLATE = 2
 LID_LIP = 2                      # how far the lid's rim reaches into the base
@@ -40,10 +66,13 @@ LID_RIM = 1.2
 LID_GAP = 0.2                    # between the rim and the base wall (a push fit)
 USB_HOLE = (13, 8)               # a USB-C plug's plastic end is about 12.4 x 6.5
 FIT_TEST_HEIGHT = 5
+WINDOW = (13, 10)                # the skin window under the heart sensor
 
 OUTER_X = INNER[0] + 2 * WALL    # 50
 OUTER_Y = INNER[1] + 2 * WALL    # 64
-BASE_HEIGHT = FLOOR + INNER[2]   # 19
+SLOT_Y = (OUTER_Y - WALL - SLOT_LENGTH, OUTER_Y - WALL)       # the strap's half: y 21.5 .. 61
+STRAP_Y = (SLOT_Y[0] + (SLOT_LENGTH - STRAP_WIDTH) / 2, SLOT_Y[1] - (SLOT_LENGTH - STRAP_WIDTH) / 2)
+FLOOR_HIGH = STRAP_CHANNEL + CHANNEL_FLOOR                     # floor top over the strap channel
 
 
 def pocket(part):
@@ -52,33 +81,104 @@ def pocket(part):
 
 
 # Where things go inside (x, y of the lower-left corner). The two sensor boards lie on the floor
-# at the arm end, the battery lies flat at the hand end, and the charger and the ESP32 lie on top
-# of the battery with their USB-C ports against the end wall.
+# at the arm end, the battery lies flat at the hand end (over the strap channel), and the charger
+# and the ESP32 lie on top of the battery with their USB-C ports against the end wall.
 MAX_AT = (WALL + 1, WALL + 1)
 MPU_AT = (MAX_AT[0] + pocket(MAX30102)[0] + 1, WALL + 1)
 BATTERY_AT = (WALL + 1, OUTER_Y - WALL - pocket(BATTERY)[1])
 TP4056_AT = (WALL + 1, OUTER_Y - WALL - TP4056[1])
 C3_AT = (OUTER_X - WALL - 1 - C3_MINI[0], OUTER_Y - WALL - C3_MINI[1])
-BOARDS_BOTTOM = FLOOR + BATTERY[2] + 0.3     # the battery plus a layer of tape under the boards
-PORT_MIDDLE = BOARDS_BOTTOM + 1.6 + 1.6      # board 1.6 thick, USB-C socket centre 1.6 above it
 
-# The skin window: the sensor chip sits in the middle of the green board.
-WINDOW = (13, 10)
+# Heights (z). WHY derived: the plugs decide how tall the pod must be, so change PLUG or
+# PIN_STRIP above and the pod, the lid and the USB openings all follow.
+MAX_BOTTOM = FLOOR - POCKET_DEPTH                      # heart sensor board in its pocket
+MPU_BOTTOM = FLOOR - POCKET_DEPTH + UNDER_PARTS        # motion board, resting on its chips
+BOARDS_BOTTOM = FLOOR_HIGH + BATTERY[2] + TAPE         # top of the tape on the battery
+UPPER_BOTTOM = BOARDS_BOTTOM + USB_SHELL               # C3 and TP4056, resting on their sockets
+PORT_MIDDLE = BOARDS_BOTTOM + USB_SHELL / 2            # centre of both USB-C sockets
+
+
+def plug_top(board_bottom):
+    """Top of a jumper plug on a board whose pins point up."""
+    return board_bottom + PCB + PIN_STRIP + PLUG
+
+
+# Each wire runs at its own height so no two cross: four just above the sensors' plugs,
+# five just above the C3's and TP4056's plugs.
+LOW_LEVELS = [round(plug_top(MPU_BOTTOM) + 1.0 + 1.1 * k, 2) for k in range(4)]
+HIGH_LEVELS = [round(plug_top(UPPER_BOTTOM) + 1.0 + 1.1 * k, 2) for k in range(5)]
+BASE_HEIGHT = round(HIGH_LEVELS[-1] + WIRE / 2 + 0.5, 1)       # about 36: room for the top wire
 
 
 def box(x0, y0, z0, x1, y1, z1):
     return (x0, y0, z0, x1, y1, z1)
 
 
+# ---- the boards and their pins -------------------------------------------------------------
+def mirrored_row(x_middle, y, names, pitch=PITCH):
+    """Pins in a row along x. `names` are left to right as printed on the board, seen chips UP;
+    the board lies chips-down, which swaps left and right, so the row is mirrored."""
+    names = list(reversed(names))
+    return {name: (x_middle + (i - (len(names) - 1) / 2) * pitch, y) for i, name in enumerate(names)}
+
+
+def boards():
+    """Every board: its outline (x0, y0, x1, y1), its bottom height, its pins {name: (x, y)},
+    the black pin strips, and which pins get a jumper plug."""
+    half = PITCH / 2
+    mx0, my0 = MAX_AT[0] + SPARE, MAX_AT[1] + SPARE
+    ux0, uy0 = MPU_AT[0] + SPARE, MPU_AT[1] + SPARE
+    tx0, ty0 = TP4056_AT
+    cx0, cy0 = C3_AT
+    result = {}
+
+    def row_strip(pins):
+        xs = [x for x, _ in pins.values()]
+        y = next(iter(pins.values()))[1]
+        return [(min(xs) - half, y - half, max(xs) + half, y + half)]
+
+    pins = mirrored_row(mx0 + MAX30102[0] / 2, my0 + MAX30102[1] - half,
+                        ["VIN", "SCL", "SDA", "INT", "IRD", "RD", "GND"])
+    result["max30102"] = {"rect": (mx0, my0, mx0 + MAX30102[0], my0 + MAX30102[1]), "bottom": MAX_BOTTOM,
+                          "pins": pins, "strips": row_strip(pins), "plugged": {"VIN", "SCL", "SDA", "GND"}}
+    pins = mirrored_row(ux0 + MPU6050[0] / 2, uy0 + MPU6050[1] - half,
+                        ["VCC", "GND", "SCL", "SDA", "XDA", "XCL", "AD0", "INT"])
+    result["mpu6050"] = {"rect": (ux0, uy0, ux0 + MPU6050[0], uy0 + MPU6050[1]), "bottom": MPU_BOTTOM,
+                         "pins": pins, "strips": row_strip(pins), "plugged": {"VCC", "GND", "SCL", "SDA"}}
+    # TP4056: single pins in its four pads (they are not 2.54 mm apart), at the end away from USB.
+    pins = mirrored_row(tx0 + TP4056[0] / 2, ty0 + half, ["OUT+", "B+", "B-", "OUT-"], pitch=4)
+    result["tp4056"] = {"rect": (tx0, ty0, tx0 + TP4056[0], ty0 + TP4056[1]), "bottom": UPPER_BOTTOM,
+                        "pins": pins, "strips": [(x - half, y - half, x + half, y + half) for x, y in pins.values()],
+                        "plugged": set(pins)}
+    # ESP32-C3 SuperMini: two rows of 8 along its long sides. Seen chips up with USB at the top,
+    # the left row is 5V, GND, 3V3, 4, 3, 2, 1, 0 and the right row 5, 6, 7, 8, 9, 10, 20, 21.
+    # Chips-down, the left row ends up on the right (high x).
+    left = ["5V", "GND", "3V3", "GPIO4", "GPIO3", "GPIO2", "GPIO1", "GPIO0"]
+    right = ["GPIO5", "GPIO6", "GPIO7", "GPIO8", "GPIO9", "GPIO10", "GPIO20", "GPIO21"]
+    y_middle = cy0 + C3_MINI[1] / 2
+    pins = {}
+    for i, (l_name, r_name) in enumerate(zip(left, right)):
+        y = y_middle + (3.5 - i) * PITCH                    # i = 0 is next to the USB end
+        pins[l_name] = (cx0 + C3_MINI[0] - half, y)
+        pins[r_name] = (cx0 + half, y)
+    strips = [(x - half, y_middle - 4 * PITCH, x + half, y_middle + 4 * PITCH)
+              for x in (cx0 + half, cx0 + C3_MINI[0] - half)]
+    result["esp32"] = {"rect": (cx0, cy0, cx0 + C3_MINI[0], cy0 + C3_MINI[1]), "bottom": UPPER_BOTTOM,
+                       "pins": pins, "strips": strips, "plugged": {"5V", "GND", "3V3", "GPIO8", "GPIO9"}}
+    return result
+
+
+# ---- the printed case ----------------------------------------------------------------------
 def base_shape():
     """(solid boxes, hole boxes) for the base."""
     solids = [box(0, 0, 0, OUTER_X, OUTER_Y, BASE_HEIGHT)]
-    holes = [box(WALL, WALL, FLOOR, OUTER_X - WALL, OUTER_Y - WALL, BASE_HEIGHT)]
+    step = SLOT_Y[0] - 0.5               # where the floor steps up over the strap channel
+    holes = [box(WALL, WALL, FLOOR, OUTER_X - WALL, step, BASE_HEIGHT),               # sensor half
+             box(WALL, step, FLOOR_HIGH, OUTER_X - WALL, OUTER_Y - WALL, BASE_HEIGHT),  # battery half
+             box(0, SLOT_Y[0], 0, OUTER_X, SLOT_Y[1], STRAP_CHANNEL)]                 # strap channel
 
-    # Strap lugs at both x ends: a bar held by two posts, with a slot between bar and wall.
-    slot_y0 = (OUTER_Y - SLOT_LENGTH) / 2
-    bar_y0 = slot_y0 - LUG_BAR           # the posts are as wide as the bar is thick
-    bar_y1 = OUTER_Y - bar_y0
+    # Strap bars at both x ends: a bar held by two posts, with a slot between bar and wall.
+    bar_y0, bar_y1 = SLOT_Y[0] - LUG_BAR, SLOT_Y[1] + LUG_BAR
     for side in (-1, 1):
         wall_x = 0 if side < 0 else OUTER_X
         gap_x = wall_x + side * STRAP_SLOT
@@ -86,12 +186,16 @@ def base_shape():
         x0, x1 = sorted((wall_x, bar_x))
         solids.append(box(x0, bar_y0, 0, x1, bar_y1, LUG_HEIGHT))
         g0, g1 = sorted((wall_x, gap_x))
-        holes.append(box(g0, bar_y0 + LUG_BAR, 0, g1, bar_y1 - LUG_BAR, LUG_HEIGHT))
+        holes.append(box(g0, SLOT_Y[0], 0, g1, SLOT_Y[1], LUG_HEIGHT))
 
-    # Pockets for the two sensor boards, and the skin window under the heart sensor.
+    # Pockets for the two sensor boards, a groove under each pin row, and the skin window.
     for part, (x, y) in ((MAX30102, MAX_AT), (MPU6050, MPU_AT)):
         w, d = pocket(part)
         holes.append(box(x, y, FLOOR - POCKET_DEPTH, x + w, y + d, FLOOR))
+    all_boards = boards()
+    for name in ("max30102", "mpu6050"):
+        for x0, y0, x1, y1 in all_boards[name]["strips"]:
+            holes.append(box(x0, y0, FLOOR - POCKET_DEPTH - PIN_GROOVE, x1, y1, FLOOR - POCKET_DEPTH))
     w, d = pocket(MAX30102)
     wx = MAX_AT[0] + (w - WINDOW[0]) / 2
     wy = MAX_AT[1] + (d - WINDOW[1]) / 2
@@ -116,7 +220,7 @@ def lid_shape():
 
 
 def fit_test_shape():
-    """The base cut off at FIT_TEST_HEIGHT: floor, pockets, window and strap slots."""
+    """The base cut off at FIT_TEST_HEIGHT: floor, pockets, window, strap channel and slots."""
     solids, holes = base_shape()
     cut = [box(*b[:5], min(b[5], FIT_TEST_HEIGHT)) for b in solids]
     return cut, holes
@@ -192,27 +296,6 @@ PIECES = {"pod_print.stl": print_plate_triangles, "fit_test.stl": fit_test_trian
 # ---- the whole band put together (for pod_assembly.glb and the 3D preview) -----------------
 # Only for looking at: the positions come from the same numbers as the case, so if a size above
 # changes, the picture moves with it. Small parts (chips, sockets) are typical sizes.
-PCB = 1.6                        # board thickness
-PITCH = 2.54                     # pin header spacing
-PIN_TOP = 6                      # how far the pins stick up above the black header strip
-WIRE = 1.0                       # wires drawn 1 mm thick
-WRIST = (32, 20)                 # half-width and half-height of the wrist, for the strap's curve
-STRAP_THICK = 2
-
-
-def header(x_middle, y_edge, z, count):
-    """A row of pins along a board's far edge: the black strip, then the pins on top of it."""
-    half = count * PITCH / 2
-    strip = box(x_middle - half, y_edge - PITCH, z, x_middle + half, y_edge, z + 2.5)
-    pins = [box(px - 0.32, y_edge - PITCH / 2 - 0.32, z + 2.5, px + 0.32, y_edge - PITCH / 2 + 0.32,
-                z + 2.5 + PIN_TOP) for px in pin_xs(x_middle, count)]
-    return strip, pins
-
-
-def pin_xs(x_middle, count):
-    return [x_middle + (i - (count - 1) / 2) * PITCH for i in range(count)]
-
-
 def wire(points):
     """A wire as straight 1 mm boxes between points (each step changes only x, y or z)."""
     r = WIRE / 2
@@ -223,187 +306,269 @@ def wire(points):
     return boxes
 
 
+BOARD_LOOKS = {   # id: (name, colour, lift in the pulled-apart view, what it does)
+    "max30102": ("MAX30102 heart sensor", "#2e8b3a", 0,
+                 "Sensor chip DOWN through the skin window, long pins up. Plugs on VIN, SCL, SDA, GND."),
+    "mpu6050": ("MPU6050 motion sensor", "#1f4fa8", 0,
+                "Chips down, long pins up. Counts steps; glue it so it can't wobble. Plugs on VCC, GND, SCL, SDA."),
+    "tp4056": ("TP4056 USB-C charger", "#2457b8", 16,
+               "Chips down on the battery, resting on its USB-C socket. B+/B- to the battery, OUT+/OUT- to the "
+               "ESP32. Check the pad names printed on your board."),
+    "esp32": ("ESP32-C3 SuperMini", "#2b2f36", 16,
+              "Chips down on the battery, resting on its USB-C socket. 5V and GND from the charger; 3V3, GPIO8 "
+              "(SDA) and GPIO9 (SCL) to the sensors. Its buttons now face down: program it over USB."),
+}
+
+
 def assembly_parts():
-    """Every part as {id, name, colour, info, boxes, lift}. lift = how far it moves up in the
-    exploded view. Wires are listed separately (see assembly_wires)."""
-    s = SPARE
+    """Every part as {id, kind, name, colour, info, boxes, lift}. lift = how far it moves up in the
+    exploded view. Wires and splices are listed separately (see assembly_wires)."""
     parts = []
 
     def add(pid, name, colour, info, boxes, lift):
-        parts.append({"id": pid, "name": name, "colour": colour, "info": info, "boxes": boxes, "lift": lift})
+        parts.append({"id": pid, "kind": "part", "name": name, "colour": colour, "info": info,
+                      "boxes": boxes, "lift": lift})
 
-    # Heart sensor: in its pocket, the sensor chip facing down into the skin window.
-    mx0, my0, mz = MAX_AT[0] + s, MAX_AT[1] + s, FLOOR - POCKET_DEPTH
-    mx1, my1 = mx0 + MAX30102[0], my0 + MAX30102[1]
-    cx, cy = (mx0 + mx1) / 2, (my0 + my1) / 2
-    strip, pins = header(cx, my1, mz + PCB, 7)
-    add("max30102", "MAX30102 heart sensor", "#2e8b3a",
-        f"{MAX30102[0]} x {MAX30102[1]} mm, sensor facing the skin through the window. "
-        "Pins: VIN, SCL, SDA, INT, IRD, RD, GND.",
-        [box(mx0, my0, mz, mx1, my1, mz + PCB)], 0)
-    add("max-chip", "Heart sensor window chip", "#111111", "The light sensor itself: it must sit over the window.",
-        [box(cx - 2.8, cy - 1.65, mz - 1.1, cx + 2.8, cy + 1.65, mz)], 0)
-    add("max-pins", "MAX30102 pins", "#d4af37", "Soldered pin header, pointing up.", [strip] + pins, 0)
+    all_boards = boards()
+    for bid, board in all_boards.items():
+        name, colour, lift, info = BOARD_LOOKS[bid]
+        x0, y0, x1, y1 = board["rect"]
+        z0 = board["bottom"]
+        top = z0 + PCB
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        add(bid, name, colour, f"{x1 - x0:g} x {y1 - y0:g} mm. {info}", [box(x0, y0, z0, x1, y1, top)], lift)
 
-    # Motion sensor: in its pocket next to it.
-    ux0, uy0 = MPU_AT[0] + s, MPU_AT[1] + s
-    ux1, uy1 = ux0 + MPU6050[0], uy0 + MPU6050[1]
-    ucx = (ux0 + ux1) / 2
-    strip, pins = header(ucx, uy1, mz + PCB, 8)
-    add("mpu6050", "MPU6050 motion sensor", "#1f4fa8",
-        f"{MPU6050[0]} x {MPU6050[1]} mm, counts steps. Glue it down so it can't wobble. "
-        "Pins: VCC, GND, SCL, SDA, XDA, XCL, AD0, INT.",
-        [box(ux0, uy0, mz, ux1, uy1, mz + PCB),
-         box(ucx - 2, (uy0 + uy1) / 2 - 2, mz + PCB, ucx + 2, (uy0 + uy1) / 2 + 2, mz + PCB + 0.9)], 0)
-    add("mpu-pins", "MPU6050 pins", "#d4af37", "Soldered pin header, pointing up.", [strip] + pins, 0)
+        # what hangs under the board now that it lies chips-down
+        if bid == "max30102":
+            add("max-chip", "Heart sensor chip", "#111111", "The light sensor itself: it must sit over the window.",
+                [box(cx - 2.8, cy - 1.65, z0 - 1.1, cx + 2.8, cy + 1.65, z0)], lift)
+        elif bid == "mpu6050":
+            add("mpu-chip", "MPU6050 chip (underneath)", "#111111", "Faces the floor; the board rests on it.",
+                [box(cx - 2, cy - 2, z0 - UNDER_PARTS, cx + 2, cy + 2, z0)], lift)
+        else:
+            short = "TP4056" if bid == "tp4056" else "ESP32"
+            add(bid + "-chip", short + " chip (underneath)", "#111111", "Faces the battery tape.",
+                [box(cx - 2.5, cy - 2.5, z0 - 0.9, cx + 2.5, cy + 2.5, z0)], lift)
+            add(bid + "-usb", short + " USB-C socket", "#b8bcc2",
+                "Under the board now; lines up with its opening in the end wall.",
+                [box(cx - 4.5, y1 - 7.3, z0 - USB_SHELL, cx + 4.5, y1, z0)], lift)
+            # a pad of double-sided foam tape holds up the other end, so the board lies level
+            if bid == "tp4056":
+                pad = box(x0 + 2, y0 + 4, BOARDS_BOTTOM, x1 - 2, y0 + 8, z0)
+            else:
+                pad = box(x0 + 3, y0, BOARDS_BOTTOM, x1 - 3, y0 + 3.5, z0)
+            add(bid + "-foam", short + " foam pad", "#e9e2c7",
+                f"Double-sided foam tape, about {USB_SHELL:g} mm thick, so the board lies level.", [pad], lift)
 
-    # Battery flat on the floor, tape on top.
-    bx0, by0 = BATTERY_AT[0] + s, BATTERY_AT[1] + s
+        # the pins: black strips, bare pins where nothing is plugged, a jumper plug where one is
+        strip_top = top + PIN_STRIP
+        pins = [box(x0s, y0s, top, x1s, y1s, strip_top) for x0s, y0s, x1s, y1s in board["strips"]]
+        plugs = []
+        for pin, (px, py) in board["pins"].items():
+            if pin in board["plugged"]:
+                plugs.append(box(px - PITCH / 2, py - PITCH / 2, strip_top, px + PITCH / 2, py + PITCH / 2,
+                                 strip_top + PLUG))
+            else:
+                pins.append(box(px - 0.32, py - 0.32, strip_top, px + 0.32, py + 0.32, strip_top + PIN_LONG))
+        add(bid + "-pins", name.split()[0] + " pins", "#d4af37",
+            "Soldered pin header; the long ends point up.", pins, lift)
+        add(bid + "-plugs", name.split()[0] + " jumper plugs", "#151515",
+            "Female jumper plugs: " + ", ".join(sorted(board["plugged"])) + ".", plugs, lift)
+
+    # Battery flat on the raised floor, tape on top.
+    bx0, by0 = BATTERY_AT[0] + SPARE, BATTERY_AT[1] + SPARE
     bx1, by1 = bx0 + BATTERY[0], by0 + BATTERY[1]
     add("battery", "LiPo battery 403040", "#c9cfd6",
         f"{BATTERY[0]} x {BATTERY[1]} x {BATTERY[2]} mm, 3.7 V. Wires come out at the sensor end.",
-        [box(bx0, by0, FLOOR, bx1, by1, FLOOR + BATTERY[2])], 8)
-    add("tape", "Insulation tape", "#e08a1e", "Kapton or electrical tape: keeps solder joints off the battery.",
-        [box(bx0, by0, FLOOR + BATTERY[2], bx1, by1, BOARDS_BOTTOM)], 12)
-
-    # Charger and ESP32 on the battery, USB-C sockets at the end wall.
-    for pid, name, colour, part, (x, y), info in (
-            ("tp4056", "TP4056 USB-C charger", "#2457b8", TP4056, TP4056_AT,
-             "Charges the battery. B+/B- to the battery, OUT+/OUT- to the ESP32."),
-            ("esp32", "ESP32-C3 SuperMini", "#2b2f36", C3_MINI, C3_AT,
-             "The brain: reads both sensors and uploads steps over Wi-Fi. Its USB-C is for programming.")):
-        x1, y1 = x + part[0], y + part[1]
-        middle = x + part[0] / 2
-        top = BOARDS_BOTTOM + PCB
-        add(pid, name, colour, f"{part[0]} x {part[1]} mm. {info}",
-            [box(x, y, BOARDS_BOTTOM, x1, y1, top),
-             box(middle - 2.5, y + part[1] / 3 - 2.5, top, middle + 2.5, y + part[1] / 3 + 2.5, top + 0.9)], 16)
-        add(pid + "-usb", name.split()[0] + " USB-C socket", "#b8bcc2", "Lines up with its opening in the end wall.",
-            [box(middle - 4.5, y1 - 7.3, top, middle + 4.5, y1, top + 3.2)], 16)
+        [box(bx0, by0, FLOOR_HIGH, bx1, by1, FLOOR_HIGH + BATTERY[2])], 8)
+    add("tape", "Insulation tape", "#e08a1e",
+        "Kapton or electrical tape over the whole battery: the boards' metal must never touch it.",
+        [box(bx0, by0, FLOOR_HIGH + BATTERY[2], bx1, by1, BOARDS_BOTTOM)], 12)
     return parts
 
 
-# Solder pads on the boards (x, y), all at the top of the board.
-TP_PADS = {"OUT+": (TP4056_AT[0] + 1.5, TP4056_AT[1] + 1.2), "B+": (TP4056_AT[0] + 5, TP4056_AT[1] + 1.2),
-           "B-": (TP4056_AT[0] + 12, TP4056_AT[1] + 1.2), "OUT-": (TP4056_AT[0] + 15.5, TP4056_AT[1] + 1.2)}
-C3_PADS = {"5V": (C3_AT[0] + 0.8, C3_AT[1] + 19.5), "GND": (C3_AT[0] + 0.8, C3_AT[1] + 17),
-           "3V3": (C3_AT[0] + 0.8, C3_AT[1] + 14.5), "GND2": (C3_AT[0] + C3_MINI[0] - 0.8, C3_AT[1] + 19),
-           "SDA": (C3_AT[0] + C3_MINI[0] - 0.8, C3_AT[1] + 6.5), "SCL": (C3_AT[0] + C3_MINI[0] - 0.8, C3_AT[1] + 9)}
+# The shared sensor wires. Each is a Y-splice (wires twisted and soldered together, then
+# heat-shrink): one plug on the ESP32, one on each sensor. GND also takes the charger's OUT-.
+#            net    colour     ESP32 pin  MPU6050  MAX30102
+SPLICES = (("GND", "#222222", "GND", "GND", "GND"),
+           ("3V3", "#f07020", "3V3", "VCC", "VIN"),
+           ("SDA", "#1e66d0", "GPIO8", "SDA", "SDA"),
+           ("SCL", "#e0c020", "GPIO9", "SCL", "SCL"))
 
 
 def assembly_wires():
-    """The wires: each runs at its own height, so no two cross."""
-    pad_z = BOARDS_BOTTOM + PCB + 0.5
-    battery_end = BATTERY_AT[1] + SPARE
-    max_y = MAX_AT[1] + SPARE + MAX30102[1] - PITCH / 2
-    mpu_y = MPU_AT[1] + SPARE + MPU6050[1] - PITCH / 2
-    max_pin = pin_xs(MAX_AT[0] + SPARE + MAX30102[0] / 2, 7)      # VIN SCL SDA INT IRD RD GND
-    mpu_pin = pin_xs(MPU_AT[0] + SPARE + MPU6050[0] / 2, 8)       # VCC GND SCL SDA ...
-    pin_top = FLOOR - POCKET_DEPTH + PCB + 2.5 + PIN_TOP + 0.5
+    """The jumper wires and splices. Each wire runs at its own height, so no two cross."""
+    all_boards = boards()
+    esp, mpu, mx, tp = (all_boards[k] for k in ("esp32", "mpu6050", "max30102", "tp4056"))
+    upper_end = plug_top(UPPER_BOTTOM) + WIRE / 2       # where a wire meets a C3/TP4056 plug
     wires = []
 
-    def run(name, colour, points):
-        wires.append({"id": f"wire-{len(wires) + 1}", "name": name + " wire", "colour": colour,
-                      "info": name, "boxes": wire(points), "lift": 0})
+    def run(name, colour, points, info=None):
+        wires.append({"id": f"wire-{len(wires) + 1}", "kind": "wire", "name": name, "colour": colour,
+                      "info": info or name, "boxes": wire(points), "lift": 0})
 
-    def to_tp(pad, start_x, mid_y, z, colour, label):
-        px, py = TP_PADS[pad]
-        run(label, colour, [(start_x, battery_end, FLOOR + 2), (start_x, mid_y, FLOOR + 2), (start_x, mid_y, z),
-                            (px, mid_y, z), (px, py, z), (px, py, pad_z)])
+    gap_x = (TP4056_AT[0] + TP4056[0] + C3_AT[0]) / 2   # between the charger and the ESP32
+    for k, (net, colour, esp_pin, mpu_pin, max_pin) in enumerate(SPLICES):
+        sx, sy = gap_x - 2.25 + 1.5 * k, SLOT_Y[0] + 0.5 + 2.2 * k
+        low, high = LOW_LEVELS[k], HIGH_LEVELS[k]
+        wires.append({"id": f"splice-{net.lower()}", "kind": "wire", "name": f"{net} Y-splice",
+                      "colour": "#0d0d0d", "lift": 0, "boxes": [box(sx - 2, sy - 0.8, low - 0.8, sx + 2, sy + 0.8, low + 0.8)],
+                      "info": f"Heat-shrink over the {net} wires twisted and soldered together: one ESP32 pin "
+                              "can hold only one plug."})
+        cx, cy = esp["pins"][esp_pin]
+        run(f"{net}: ESP32 {esp_pin} to splice", colour,
+            [(sx, sy, low), (sx, sy, high), (sx, cy, high), (cx, cy, high), (cx, cy, upper_end)])
+        for board, pin, label in ((mpu, mpu_pin, "MPU6050"), (mx, max_pin, "MAX30102")):
+            px, py = board["pins"][pin]
+            run(f"{net}: splice to {label} {pin}", colour,
+                [(sx, sy, low), (px, sy, low), (px, py, low), (px, py, plug_top(board["bottom"]) + WIRE / 2)])
+        if net == "GND":       # the charger's OUT- joins the same splice
+            tx, ty = tp["pins"]["OUT-"]
+            side = sx - 2
+            run("GND: splice to TP4056 OUT-", colour,
+                [(side, sy, low), (side, sy, high), (side, TP4056_AT[1] - 2, high), (tx, TP4056_AT[1] - 2, high),
+                 (tx, ty, high), (tx, ty, upper_end)])
 
-    to_tp("B+", 10, 27, 10, "#d62828", "Battery + to TP4056 B+")
-    to_tp("B-", 13, 26, 11, "#222222", "Battery - to TP4056 B-")
-
-    def tp_to_c3(tp_pad, c3_pad, side_x, y, z, colour, label):
-        tx, ty = TP_PADS[tp_pad]
-        cx, cy = C3_PADS[c3_pad]
-        run(label, colour, [(tx, ty, pad_z), (tx, ty, z), (tx, y, z), (side_x, y, z), (side_x, cy, z),
-                            (cx, cy, z), (cx, cy, pad_z)])
-
-    tp_to_c3("OUT+", "5V", 24.5, 33, 12, "#d62828", "TP4056 OUT+ to ESP32 5V")
-    tp_to_c3("OUT-", "GND", 23.5, 32, 10, "#222222", "TP4056 OUT- to ESP32 GND")
-
-    # The sensor bus: from the ESP32 to the motion sensor, then on to the heart sensor.
-    for c3_pad, mpu_i, max_i, z, branch_y, colour, label in (
-            ("GND2", 1, 6, 13, 25, "#222222", "Sensor GND"),
-            ("SDA", 3, 2, 14, 22, "#1e66d0", "Sensor SDA"),
-            ("SCL", 2, 1, 15, 23, "#e0c020", "Sensor SCL"),
-            ("3V3", 0, 0, 16, 24, "#f07020", "Sensor 3V3")):
-        cx, cy = C3_PADS[c3_pad]
-        ux = mpu_pin[mpu_i]
-        run(label + " (ESP32 to MPU6050)", colour,
-            [(cx, cy, pad_z), (cx, cy, z), (ux, cy, z), (ux, mpu_y, z), (ux, mpu_y, pin_top)])
-        run(label + " (MPU6050 to MAX30102)", colour,
-            [(ux, mpu_y, z), (ux, branch_y, z), (max_pin[max_i], branch_y, z), (max_pin[max_i], max_y, z),
-             (max_pin[max_i], max_y, pin_top)])
+    # Power: battery to the charger, charger OUT+ to the ESP32's 5V pin.
+    top_level = HIGH_LEVELS[4]
+    battery_end = BATTERY_AT[1] + SPARE
+    for pin, colour in (("B+", "#d62828"), ("B-", "#222222")):
+        px, py = tp["pins"][pin]
+        run(f"Battery {'red' if pin == 'B+' else 'black'} wire to TP4056 {pin}", colour,
+            [(px, battery_end, FLOOR_HIGH + BATTERY[2] / 2), (px, battery_end - 2, FLOOR_HIGH + BATTERY[2] / 2),
+             (px, battery_end - 2, top_level), (px, py, top_level), (px, py, upper_end)],
+            "Solder a female jumper end onto the battery wire (cut a jumper wire in half).")
+    tx, ty = tp["pins"]["OUT+"]
+    cx, cy = esp["pins"]["5V"]
+    run("TP4056 OUT+ to ESP32 5V", "#d62828",
+        [(tx, ty, upper_end), (tx, ty, top_level), (cx, ty, top_level), (cx, cy, top_level), (cx, cy, upper_end)])
     return wires
 
 
-BUCKLE_AT = -2.74                # where the buckle sits on the wrist (an angle: lower left side)
-TAIL_TURN = 1.2                  # how far the end folds back past the buckle (angle)
-HOOK_TURN = 0.55                 # the last part of that end is the hook side
+# ---- the velcro strap ----------------------------------------------------------------------
+STRAP_RING = (OUTER_X / 2 + STRAP_SLOT + LUG_BAR + STRAP_THICK / 2 + 0.25, 20)   # loop round a ~17 cm wrist
+BUCKLE_AT = math.pi + 0.55       # where the buckle sits (an angle round the wrist: lower left)
+FOLD_EXTRA = 12                  # how far past the buckle the end folds back before the hook part
+BUCKLE_LOOP = 10                 # strap sewn round the buckle
 
 
-def wrist_point(t, grow=0.0):
-    """A point on the strap's path round the wrist (an ellipse under the pod), at angle t.
+def ring_point(t, grow=0.0):
+    """A point on the strap's loop round the wrist (an ellipse under the pod), at angle t.
     grow > 0 moves it outwards, for the end that lies on top of the strap after the buckle."""
-    import math
-    a, b = WRIST
+    a, b = STRAP_RING
     return (OUTER_X / 2 + (a + grow) * math.cos(t), -b + (b + grow) * math.sin(t))
 
 
-def wrist_arc(t0, t1, grow=0.0, steps=24):
-    return [wrist_point(t0 + (t1 - t0) * i / steps, grow) for i in range(steps + 1)]
+def ring_arc(t0, t1, grow=0.0, steps=24):
+    return [ring_point(t0 + (t1 - t0) * i / steps, grow) for i in range(steps + 1)]
+
+
+def ring_walk(t, length, grow):
+    """Points from angle t onwards (t growing) until `length` mm of strap; also the end angle."""
+    points, done = [ring_point(t, grow)], 0.0
+    while done < length:
+        t += 0.02
+        nxt = ring_point(t, grow)
+        done += math.dist(points[-1], nxt)
+        points.append(nxt)
+    return points[::3] + ([points[-1]] if (len(points) - 1) % 3 else []), t
+
+
+def path_length(path):
+    return sum(math.dist(a, b) for a, b in zip(path, path[1:]))
 
 
 def strap_paths():
-    """The centre line of your one-piece velcro strap, in the x-z plane (mm).
+    """The centre line of your one-piece velcro strap, in the x-z plane (mm), in three stretches:
 
-    From the buckle it goes up the side of the wrist, up through the left slot, over the lid,
-    down through the right slot, round under the wrist, through the buckle, and folds back on
-    itself; the last bit of that end is the hook side that sticks to the fluffy side.
-    The bottom of the pod stays free, so the heart sensor touches the skin.
+    "strap": from the buckle up the left of the wrist, over the left bar, down its slot, UNDER the
+             pod (in the channel), up the right slot, over the right bar, round under the wrist and
+             through the buckle;
+    "end":   it folds back over itself;
+    "hook":  the last part of that end, the rough hook side, pressed onto the fluffy side.
+    Walking along it, the velcro side (fluffy, then hook at the end) is always on the left.
     """
-    import math
-    a = WRIST[0]
-    top = BASE_HEIGHT + LID_PLATE + STRAP_THICK / 2           # lying on the lid
+    a, b = STRAP_RING
+    under = STRAP_THICK / 2                             # under the pod, on the skin
+    over = LUG_HEIGHT + STRAP_THICK / 2 + 0.25          # over the bars
     slot_l, slot_r = -STRAP_SLOT / 2, OUTER_X + STRAP_SLOT / 2
-    t_left = math.acos((slot_l - OUTER_X / 2) / a) - 2 * math.pi  # same place, counted the other way round
-    t_right = math.acos((slot_r - OUTER_X / 2) / a)
-    fold = BUCKLE_AT - 0.12                                    # just past the buckle
-    sewn = BUCKLE_AT - 0.18                                    # the end that is sewn to the buckle
-    hook_start = fold + TAIL_TURN - HOOK_TURN
-    strap = (wrist_arc(sewn, t_left)
-             + [(slot_l, top), (slot_r, top)]
-             + wrist_arc(t_right, fold, steps=48)
-             + wrist_arc(fold, hook_start, grow=STRAP_THICK + 0.2))
-    hook = wrist_arc(hook_start, fold + TAIL_TURN, grow=STRAP_THICK + 0.2, steps=12)
-    return {"strap": strap, "hook": hook}
+    side_l, side_r = OUTER_X / 2 - a, OUTER_X / 2 + a   # just outside the bars
+    sewn, fold = BUCKLE_AT - 0.18, BUCKLE_AT - 0.12
+    strap = (ring_arc(sewn, math.pi, steps=6)
+             + [(side_l, over), (slot_l, over), (slot_l, under), (slot_r, under), (slot_r, over), (side_r, over)]
+             + ring_arc(2 * math.pi, fold, steps=48))
+    grow = STRAP_THICK + 0.2
+    end, t = ring_walk(fold, FOLD_EXTRA, grow)
+    hook, _ = ring_walk(t, HOOK_LENGTH, grow)
+    return {"strap": strap, "end": [strap[-1]] + end, "hook": hook}
 
 
-def path_triangles(path):
-    """Slabs STRAP_THICK thick and STRAP_WIDTH wide (in y) along a path in the x-z plane."""
-    import math
-    y0 = (OUTER_Y - STRAP_WIDTH) / 2
+def strap_length_needed():
+    """mm of strap the band uses: the loop, the folded-back end and the bit sewn round the buckle."""
+    return sum(path_length(p) for p in strap_paths().values()) + BUCKLE_LOOP
+
+
+def slab(shape, y0, y1):
+    """A flat shape in x-z (a list of corners, no dents) pushed out from y0 to y1, as triangles facing outwards."""
+    n = len(shape)
+    area = sum(shape[i][0] * shape[(i + 1) % n][1] - shape[(i + 1) % n][0] * shape[i][1] for i in range(n))
+    if area > 0:                         # WHY: counter-clockwise corners would face the triangles inwards
+        shape = shape[::-1]
+
+    def tri(a, b, c):
+        ux, uy, uz = (b[i] - a[i] for i in range(3))
+        vx, vy, vz = (c[i] - a[i] for i in range(3))
+        n = (uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)
+        size = sum(v * v for v in n) ** 0.5 or 1
+        return (tuple(v / size for v in n), a, b, c)
+
+    front = [(x, y0, z) for x, z in shape]
+    back = [(x, y1, z) for x, z in shape]
+    # the two flat ends: triangles fanned out from the middle of the shape
+    mx, mz = sum(x for x, _ in shape) / n, sum(z for _, z in shape) / n
+    result = []
+    for i in range(n):
+        j = (i + 1) % n
+        result.append(tri((mx, y0, mz), front[j], front[i]))
+        result.append(tri((mx, y1, mz), back[i], back[j]))
+        result += [tri(front[i], front[j], back[j]), tri(front[i], back[j], back[i])]   # the sides
+    return result
+
+
+def strap_faces(path, front):
+    """One stretch of strap as triangles, sorted by face: {front: [...], "back": [...]}.
+    The face on the left of the path is the velcro side (`front` = "fluffy" or "hook"); the face on
+    the right is the plain back. The thin edges are split down the middle, half of each."""
     r = STRAP_THICK / 2
-    tris = []
+    out = {front: [], "back": []}
     for (ax, az), (bx, bz) in zip(path, path[1:]):
         length = math.hypot(bx - ax, bz - az)
         if length == 0:
             continue
-        nx, nz = -(bz - az) / length * r, (bx - ax) / length * r      # sideways, half the thickness
-        tris += slab([(ax - nx, az - nz), (bx - nx, bz - nz), (bx + nx, bz + nz), (ax + nx, az + nz)],
-                     y0, y0 + STRAP_WIDTH)
-    return tris
+        nx, nz = -(bz - az) / length, (bx - ax) / length       # to the left, 1 mm long
+        # six corners, so each edge has a corner in the middle where the two sides meet
+        shape = [(ax - nx * r, az - nz * r), (bx - nx * r, bz - nz * r), (bx, bz),
+                 (bx + nx * r, bz + nz * r), (ax + nx * r, az + nz * r), (ax, az)]
+        mx, mz = (ax + bx) / 2, (az + bz) / 2
+        for t in slab(shape, STRAP_Y[0], STRAP_Y[1]):
+            cx = sum(p[0] for p in t[1:]) / 3
+            cz = sum(p[2] for p in t[1:]) / 3
+            out[front if (cx - mx) * nx + (cz - mz) * nz > 0 else "back"].append(t)
+    return out
+
+
+def path_triangles(path):
+    """All the triangles of one stretch of strap."""
+    faces = strap_faces(path, "front")
+    return faces["front"] + faces["back"]
 
 
 def buckle_triangles():
     """The plastic buckle: a rectangle the strap passes through. Seen from the side it is two bars
     (inside and outside the strap) joined by two side plates past the strap's edges."""
-    import math
-    a, b = WRIST
+    a, b = STRAP_RING
     t = BUCKLE_AT - 0.15
-    px, pz = wrist_point(t)
+    px, pz = ring_point(t)
     tx, tz = -a * math.sin(t), b * math.cos(t)                 # along the strap
     size = math.hypot(tx, tz)
     tx, tz = tx / size, tz / size
@@ -412,34 +577,12 @@ def buckle_triangles():
     def quad(t0, t1, n0, n1):
         return [(px + tx * u + nx * v, pz + tz * u + nz * v) for u, v in ((t0, n0), (t1, n0), (t1, n1), (t0, n1))]
 
-    y0 = (OUTER_Y - STRAP_WIDTH) / 2
-    y1 = y0 + STRAP_WIDTH
+    y0, y1 = STRAP_Y
     inner, outer = (-2.6, -1.4), (STRAP_THICK * 2 + 0.6, STRAP_THICK * 2 + 1.8)
     tris = slab(quad(-1.5, 1.5, *inner), y0 - 3, y1 + 3) + slab(quad(-1.5, 1.5, *outer), y0 - 3, y1 + 3)
     for s0, s1 in ((y0 - 3, y0 - 1), (y1 + 1, y1 + 3)):
         tris += slab(quad(-1.5, 1.5, inner[0], outer[1]), s0, s1)
     return tris
-
-
-def slab(quad, y0, y1):
-    """A 4-sided shape in x-z (corners in order) pushed out from y0 to y1, as triangles."""
-    def tri(a, b, c):
-        ux, uy, uz = (b[i] - a[i] for i in range(3))
-        vx, vy, vz = (c[i] - a[i] for i in range(3))
-        n = (uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)
-        size = sum(v * v for v in n) ** 0.5 or 1
-        return (tuple(v / size for v in n), a, b, c)
-
-    front = [(x, y0, z) for x, z in quad]
-    back = [(x, y1, z) for x, z in quad]
-    faces = [front[::-1], back]
-    for i in range(4):
-        j = (i + 1) % 4
-        faces.append([front[i], front[j], back[j], back[i]])
-    result = []
-    for f in faces:
-        result += [tri(f[0], f[1], f[2]), tri(f[0], f[2], f[3])]
-    return result
 
 
 def placed_lid_triangles():
@@ -452,23 +595,45 @@ def placed_lid_triangles():
     return flipped
 
 
+def strap_pieces():
+    """The strap split so you can see which side is which. "group": "end" marks the folded end,
+    which the 3D page can swing open to show the hook side."""
+    paths = strap_paths()
+    main = strap_faces(paths["strap"], "fluffy")
+    end = strap_faces(paths["end"], "fluffy")
+    hook = strap_faces(paths["hook"], "hook")
+
+    def piece(pid, name, colour, info, tris, group="strap"):
+        return {"id": pid, "kind": "strap", "group": group, "name": name, "colour": colour, "lift": 0,
+                "info": info, "triangles": tris}
+
+    return [piece("strap-fluffy", "Strap: fluffy side", "#4a6b52",
+                  "The soft loop side. It faces AWAY from your wrist all the way round (up against the pod "
+                  "underneath it), so the hook end can stick to it.", main["fluffy"]),
+            piece("strap-back", "Strap: plain back", "#1f2a24",
+                  "The smooth side: against your skin and wrapped round the two bars.", main["back"]),
+            piece("end-fluffy", "Folded end: fluffy side", "#4a6b52",
+                  "After the buckle the end folds back, so its fluffy side now faces in.", end["fluffy"], "end"),
+            piece("end-back", "Folded end: plain back", "#1f2a24",
+                  "What you see on the outside once it is fastened.", end["back"] + hook["back"], "end"),
+            piece("hook", "Hook side (the rough end)", "#9cc06e",
+                  f"About {HOOK_LENGTH} mm of tiny hooks at the very end. After the buckle it faces IN: press it "
+                  "onto the fluffy side.", hook["hook"], "end"),
+            piece("buckle", "Plastic buckle", "#141615",
+                  "On the side of the wrist. Push the end through it, pull snug, fold back and press.",
+                  buckle_triangles())]
+
+
 def assembly_pieces():
-    """Everything to draw: [{id, name, colour, info, lift, triangles}], case and strap included."""
-    case = [{"id": "base", "name": "Pod base (printed)", "colour": "#3a8f73", "lift": 0,
-             "info": f"{OUTER_X} x {OUTER_Y} x {BASE_HEIGHT} mm, PLA.", "triangles": triangles(*base_shape())},
-            {"id": "lid", "name": "Pod lid (printed)", "colour": "#56b391", "lift": 30,
-             "info": "Printed: it is the flat plate in pod_print.stl, nothing to buy. Push fit; the strap holds it down. Pop it off to unplug the battery (there is no switch).",
-             "triangles": placed_lid_triangles()},
-            {"id": "strap", "name": "Velcro strap (fluffy side)", "colour": "#2f4a3a", "lift": 0,
-             "info": f"{STRAP_WIDTH} mm wide, one piece. Over the lid, down through both slots, round the "
-                     "wrist, through the buckle and folded back.",
-             "triangles": path_triangles(strap_paths()["strap"])},
-            {"id": "hook", "name": "Velcro hook end", "colour": "#6f8f5a", "lift": 0,
-             "info": "The short rough end: after the buckle, press it onto the fluffy side.",
-             "triangles": path_triangles(strap_paths()["hook"])},
-            {"id": "buckle", "name": "Plastic buckle", "colour": "#1b1d1c", "lift": 0,
-             "info": "Sits on the side of the wrist. Pull the end through it, then fold it back.",
-             "triangles": buckle_triangles()}]
+    """Everything to draw: [{id, kind, name, colour, info, lift, triangles}]."""
+    case = [{"id": "base", "kind": "case", "name": "Pod base (printed)", "colour": "#3a8f73", "lift": 0,
+             "info": f"{OUTER_X} x {OUTER_Y} x {BASE_HEIGHT:g} mm, PLA. The strap runs in the channel underneath.",
+             "triangles": triangles(*base_shape())},
+            {"id": "lid", "kind": "case", "name": "Pod lid (printed)", "colour": "#56b391", "lift": 30,
+             "info": "Printed: the flat plate in pod_print.stl, nothing to buy. Push fit; a strip of tape over "
+                     "the edge keeps it on. Pop it off to unplug the battery (there is no switch).",
+             "triangles": placed_lid_triangles()}]
+    case += strap_pieces()
     for p in assembly_parts() + assembly_wires():
         tris = []
         for b in p["boxes"]:
@@ -511,8 +676,9 @@ def main(folder=os.path.dirname(os.path.abspath(__file__))):
     with open(os.path.join(folder, "pod_assembly.glb"), "wb") as f:
         f.write(assembly_glb())
     print("pod_assembly.glb: the whole band, for looking at")
-    print(f"Pod: {OUTER_X} x {OUTER_Y} x {BASE_HEIGHT + LID_PLATE} mm, "
+    print(f"Pod: {OUTER_X} x {OUTER_Y} x {BASE_HEIGHT + LID_PLATE:g} mm, "
           f"{OUTER_X + 2 * (STRAP_SLOT + LUG_BAR)} mm long with the strap bars")
+    print(f"Strap used: about {strap_length_needed():.0f} of your {STRAP_LENGTH} mm")
 
 
 if __name__ == "__main__":
