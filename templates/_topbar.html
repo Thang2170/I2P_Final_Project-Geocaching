@@ -98,7 +98,7 @@
   </button>
 </nav>
 <div class="more__scrim" id="moreScrim" hidden></div>
-{% if active not in ("upload", "eyes-free", "map") %}{# not on its own page, not in Eyes-free mode, and the map has its own #}
+{% if active not in ("upload", "eyes-free", "map", "account") %}{# not on its own page, in Eyes-free mode, on the log-in page, and the map has its own #}
 <a href="/upload" class="fab"><span class="px-icon px-icon--hide" aria-hidden="true"></span>Hide treasure</a>
 {% endif %}
 <script>

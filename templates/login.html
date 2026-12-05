@@ -27,8 +27,7 @@
       <p class="title-start__tag">Players hide treasure on real streets. Walk there, get within 20&nbsp;m, and the coins are yours.</p>
       <ul id="worldStats" class="title-stats" aria-label="StepQuest right now" hidden></ul>
       <div class="title-start__buttons">
-        <button type="button" class="btn title-press" data-go="registerForm"><span class="title-press__arrow" aria-hidden="true"></span>Press start</button>
-        <button type="button" class="btn btn--ghost title-continue" data-go="loginForm">I have an account</button>
+        <button type="button" class="btn title-press" data-go="loginForm"><span class="title-press__arrow" aria-hidden="true"></span>Press start</button>
       </div>
       <p id="who" class="title-start__who">Checking who you are…</p>
       <ol class="title-steps" aria-label="How it works">
@@ -50,7 +49,7 @@
           <label for="loginPass">Password</label>
           <input id="loginPass" name="password" type="password" autocomplete="current-password" required>
           <button type="submit" class="btn">Log in</button>
-          <p class="switch">New here? <button type="button" class="link-button" data-show="registerForm">Create an account</button></p>
+          <p class="switch">Don't have an account? <button type="button" class="link-button" data-show="registerForm">Create one</button></p>
         </form>
 
         <form id="registerForm" hidden>
@@ -128,7 +127,8 @@
       box.className = "message " + (ok ? "ok" : "bad");
     }
 
-    // B: the title screen. "Press start" / "I have an account" open the dialogue box with that form;
+    // B: the title screen. "Press start" opens the dialogue box with the log-in form (and a line to
+    // create an account instead);
     // "Back" returns to the title. The words of each form's heading change with it.
     const titleStart = document.getElementById("titleStart");
     const titleDialog = document.getElementById("titleDialog");

@@ -2378,7 +2378,6 @@ body.has-title-screen { position: relative; min-height: 100vh; min-height: 100dv
   50% { box-shadow: var(--px-edge), inset -4px -4px 0 0 var(--px-gold-dark), inset 4px 4px 0 0 var(--px-gold-light),
                     0 0 0 8px rgba(255, 224, 138, .55); }
 }
-.title-continue { padding: 20px 22px; font-size: 12px; animation: px-rise .4s steps(4) .85s both; }
 .title-start__who { min-height: 0; margin: 14px 0 0; font-size: 18px; color: var(--px-ink); }
 .title-start__who:empty { display: none; }
 
@@ -2425,11 +2424,11 @@ body.has-title-screen { position: relative; min-height: 100vh; min-height: 100dv
   .title-start__buttons { flex-direction: column; align-items: stretch; gap: 16px; width: 100%; order: 3; margin-bottom: 22px; }
   .title-stats { order: 4; }
   .title-start__who { order: 5; }
-  .title-press, .title-continue { justify-content: center; }
+  .title-press { justify-content: center; }
 }
 @media (prefers-reduced-motion: reduce) {
   .title-logo__word, .title-logo__coin, .title-logo__coin .sprite::before, .title-press, .title-press__arrow,
-  .title-start__dot, .title-stats li, .title-steps li, .title-start__tag, .title-start__kicker, .title-continue {
+  .title-start__dot, .title-stats li, .title-steps li, .title-start__tag, .title-start__kicker {
     animation: none;
   }
 }
