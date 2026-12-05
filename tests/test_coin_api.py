@@ -106,7 +106,10 @@ class TestCoinApi(unittest.TestCase):
 
     def test_each_player_has_their_own_balance(self):
         self.claim()
-        self.assertEqual(self.owner.get("/api/coins").get_json()["balance"], 0)
+        # B: the hider only gets the hider's share (rewards.py), not the finder's 10, and no find
+        from rewards import HIDER_SHARE
+        owner = self.owner.get("/api/coins").get_json()
+        self.assertEqual((owner["balance"], owner["found_treasure_ids"]), (HIDER_SHARE, []))
 
     def test_two_players_can_both_find_the_same_treasure(self):
         third = self.app.test_client()

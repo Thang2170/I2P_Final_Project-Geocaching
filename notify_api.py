@@ -10,7 +10,7 @@ from flask import Blueprint, jsonify
 from auth_api import current_user
 from feed_rules import avatar, time_ago
 from models import Hunt, MissingAlert, Notification, Post, StreakReminder, Treasure, db
-from notify_rules import (FRIEND_REQUEST, SHOWN, STREAK_RISK, TREASURE_MISSING, link, message, short,
+from notify_rules import (FRIEND_REQUEST, SHOWN, STREAK_RISK, TREASURE_FOUND, TREASURE_MISSING, link, message, short,
                           should_notify)
 
 notify_api = Blueprint("notify_api", __name__)
@@ -53,6 +53,15 @@ def _item(n, me_id=None):
         alert = db.session.execute(db.select(MissingAlert).where(MissingAlert.notification_id == n.id)).scalar()
         treasure = db.session.get(Treasure, alert.treasure_id) if alert else None
         subject = owner_text(treasure.name, alert.count) if treasure else "Players couldn't find one of your treasures."
+        treasure_id = treasure.id if treasure else None
+    elif n.kind == TREASURE_FOUND:  # B: "alice found your treasure: +3 coins for you" (rewards.py)
+        from models import HiderReward
+        from rewards import hider_text
+        reward = db.session.execute(db.select(HiderReward).where(HiderReward.notification_id == n.id)).scalar()
+        treasure = db.session.get(Treasure, reward.treasure_id) if reward else None
+        finder = n.actor.username if n.actor else "A player"
+        subject = (hider_text(finder, treasure.name, reward.coins) if treasure
+                   else "A player found one of your treasures.")
         treasure_id = treasure.id if treasure else None
     actor = n.actor.username if n.actor else None
     friend_request = None

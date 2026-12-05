@@ -52,6 +52,19 @@ Indoors, add `?drag` to any of these addresses: the page then uses a pretend pos
 
 `python -m unittest tests.test_demo_play` plays steps 3 to 5 automatically.
 
+## Rewards and the title screen (about 1 minute)
+1. **Title screen**: log out and open `/login`. The live numbers come from the real database;
+   "Press start" opens the sign-up box.
+2. **Prize**: as `demo_player`, tap a treasure on `/?drag` and tap **+20** under "Put a prize on it".
+   The pin gets a "+20" flag.
+3. **Reward card**: in a private window, register a new player, open the same treasure with `?drag`
+   and drag the explorer onto it. On the way the card says "Warm, and warmer!". At the chest:
+   "+30 coins!" with the lines (10 for the find, 20 from demo_player's prize).
+4. **Hider's share**: find one of alice's treasures, then log in as `alice`: her bell says who found
+   it, and she got +3 coins (+5 if players rated it 4 stars or more).
+5. **Weekly challenges** on `/welcome` change every Monday: "Find 3 treasures" plus one walking and
+   one special challenge (after dark, two in a day, hide one, put up a prize, ...).
+
 ## Show the band's live features without the band
 `simulate_band.py` pretends to be the band, sending one reading every 5 seconds while you demo.
 (A's `esp32/simulate_walk.py` sends a finished walk instead: use that for the Health page.)

@@ -14,18 +14,19 @@ ALREADY_FOUND = "already"     # each treasure pays a player only once
 TOO_FAR = "far"               # not within FOUND_RADIUS_M
 
 
-def claim_problem(distance_m, user_id, treasure_creator_id, already_found):
+def claim_problem(distance_m, user_id, treasure_creator_id, already_found, radius_m=FOUND_RADIUS_M):
     """Return the reason a claim must be refused, or None if it is allowed.
 
     distance_m: how far the player is from the treasure, in meters
     treasure_creator_id: the id of the player who hid it (None for the demo treasure)
     already_found: True if this player was already paid for this treasure
+    radius_m: how close counts (location.find_radius_m: a bit more when the phone's GPS is poor)
     """
     if treasure_creator_id is not None and treasure_creator_id == user_id:
         return OWN_TREASURE
     if already_found:
         return ALREADY_FOUND
-    if distance_m > FOUND_RADIUS_M:
+    if distance_m > radius_m:
         return TOO_FAR
     return None
 

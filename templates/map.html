@@ -22,6 +22,8 @@
     <div id="crossingAlert" class="crossing-alert" role="alert" hidden></div>
     <section id="sheet" class="sheet" aria-live="polite">
       <div id="status" class="sheet__status">Finding you…</div>
+      <!-- B: hot and cold: are you getting warmer? (warmth.py) -->
+      <p id="feel" class="feel" hidden></p>
       <!-- A: a little trek from you to the chest: the explorer moves right as you get closer -->
       <div id="trek" class="trek" aria-hidden="true" hidden>
         <span class="trek__path"></span>
@@ -152,6 +154,21 @@
       </div>
     </div>
 
+    <!-- B: the reward card after a find: "+18 coins!" and why (rewards.py) -->
+    <div id="reward" class="reward" role="dialog" aria-modal="true" aria-labelledby="rewardTitle" hidden>
+      <div class="reward__box">
+        <div id="rewardBurst" class="reward__burst" aria-hidden="true"></div>
+        <span class="sprite sprite--chest reward__chest" aria-hidden="true"></span>
+        <p class="reward__eyebrow">Treasure found</p>
+        <h2 id="rewardTitle" class="reward__title"><span id="rewardTotal">+0</span> coins!</h2>
+        <p id="rewardName" class="reward__name"></p>
+        <ul id="rewardLines" class="reward__lines"></ul>
+        <p id="rewardHider" class="reward__hider" hidden></p>
+        <p id="rewardBalance" class="reward__balance"></p>
+        <button type="button" id="rewardOk" class="btn">Nice!</button>
+      </div>
+    </div>
+
     <!-- Info board: slides in from the right when you tap a treasure -->
     <aside id="board" class="board" aria-hidden="true">
       <button type="button" id="boardClose" class="board__close" aria-label="Close">×</button>
@@ -161,6 +178,19 @@
       <p id="boardStars" class="board__stars"></p>
       <!-- B: what a find pays right now: more if nobody found it lately (treasure_value.py) -->
       <p id="boardWorth" class="board__worth"></p>
+      <!-- B: prizes: players put their own coins on a treasure for the next finder (rewards.py) -->
+      <div id="boardPrize" class="board__prize" hidden>
+        <p id="boardPrizeNote" class="board__prize-note" hidden></p>
+        <div id="boardPrizeAsk" hidden>
+          <p class="board__prize-ask">Put a prize on it: the next player who finds it wins your coins.</p>
+          <div class="board__prize-pick" role="group" aria-label="Add a prize">
+            <button type="button" class="prize-pick" data-prize="5">+5</button>
+            <button type="button" class="prize-pick" data-prize="10">+10</button>
+            <button type="button" class="prize-pick" data-prize="20">+20</button>
+          </div>
+        </div>
+        <p id="boardPrizeMsg" class="board__note" role="status"></p>
+      </div>
       <!-- B: calm walk: a mindful moment at this spot instead of a riddle (modes.py) -->
       <p id="boardCalm" class="board__calm" hidden></p>
       <!-- A: verified by an admin, or not yet (you can still go there) -->
@@ -208,6 +238,7 @@
     {% include "map/crossings.js" %}
     {% include "map/offline.js" %}
     {% include "map/coins_rating.js" %}
+    {% include "map/prize.js" %}
     {% include "map/position.js" %}
     {% include "map/not_found.js" %}
   </script>

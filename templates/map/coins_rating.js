@@ -85,6 +85,71 @@
         .catch(err => { info.collected = false; console.error("Collectible failed:", err); });
     }
 
+    // ------------------------------------------------------------ B: the reward card
+    // "+18 coins!" with the lines Python wrote (rewards.reward_lines): the treasure's value, the
+    // bonus for a lonely treasure, prizes from other players, and the hider's share.
+    const rewardBox = document.getElementById("reward");
+    function rewardLine(text, coins) {
+      const item = document.createElement("li");
+      const words = document.createElement("span");
+      words.textContent = text;
+      const amount = document.createElement("strong");
+      amount.textContent = coins > 0 ? `+${coins}` : `${coins}`;
+      amount.classList.toggle("is-minus", coins < 0);
+      item.append(words, amount);
+      return item;
+    }
+    function coinBurst() {
+      const burst = document.getElementById("rewardBurst");
+      burst.replaceChildren();
+      for (let i = 0; i < 14; i++) {
+        const coin = document.createElement("span");
+        coin.className = "sprite sprite--coin reward__coin";
+        const angle = (i / 14) * Math.PI * 2;
+        coin.style.setProperty("--x", `${Math.round(Math.cos(angle) * (90 + (i % 3) * 30))}px`);
+        coin.style.setProperty("--y", `${Math.round(Math.sin(angle) * (70 + (i % 2) * 30))}px`);
+        coin.style.setProperty("--d", `${(i % 4) * 40}ms`);
+        burst.append(coin);
+      }
+    }
+    function countUp(node, to) {
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (reduce || to <= 0) { node.textContent = `+${to}`; return; }
+      const start = performance.now();
+      const step = now => {
+        const share = Math.min(1, (now - start) / 700);
+        node.textContent = `+${Math.round(to * share)}`;
+        if (share < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }
+    function showReward(name, data) {
+      const reward = data.reward;
+      if (!reward || !rewardBox) return Promise.resolve();
+      document.getElementById("rewardName").textContent = name;
+      countUp(document.getElementById("rewardTotal"), reward.total);
+      document.getElementById("rewardLines").replaceChildren(
+        ...reward.lines.map(line => rewardLine(line.text, line.coins)));
+      const hider = document.getElementById("rewardHider");
+      hider.textContent = reward.hider && reward.hider_coins
+        ? `${reward.hider} hid this one and gets +${reward.hider_coins} too. Hide your own to earn the same!`
+        : "";
+      hider.hidden = !hider.textContent;
+      document.getElementById("rewardBalance").textContent = `You now have ${data.balance} coins`;
+      coinBurst();
+      rewardBox.hidden = false;
+      const ok = document.getElementById("rewardOk");
+      ok.focus();
+      return new Promise(resolve => {
+        const close = () => {
+          rewardBox.hidden = true;
+          ok.removeEventListener("click", close);
+          resolve();
+        };
+        ok.addEventListener("click", close);
+      });
+    }
+
     async function claimCoins(treasureId, name, lat, lon) {
       if (triedClaim.has(treasureId)) return;
       triedClaim.add(treasureId);
@@ -92,7 +157,7 @@
         const res = await fetch(`/api/treasures/${treasureId}/claim`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ lat, lon })
+          body: JSON.stringify({ lat, lon, accuracy: window.gpsAccuracy ?? null })
         });
         const data = await res.json();
         if (res.ok) {
@@ -103,7 +168,8 @@
           }
           collectPin(treasureId);
           showRateBox(treasureId, name);
-          maybeCelebrate(treasureId, name, lat, lon);
+          // B: the reward card first (why it paid what it paid), then any collectible
+          showReward(name, data).then(() => maybeCelebrate(treasureId, name, lat, lon));
         } else {
           if (res.status === 409) {  // you had already found it
             collectPin(treasureId);

@@ -14,34 +14,57 @@
     {% include "_scene.html" %}{# A: a new random landscape on every visit (scenery.py) #}
   </div>
 
-  <!-- Logged out: log in or create an account -->
-  <main id="welcomeCard" class="card title-card">
-    <p class="title-card__logo"><span class="sprite sprite--coin" aria-hidden="true"></span>StepQuest</p>
-    <h1>Welcome, explorer</h1>
-    <p id="who" class="muted">Checking who you are…</p>
+  <!-- Logged out: a game title screen. The live numbers come from Python (/api/world, world.py);
+       "Press start" opens the dialogue box with the forms. -->
+  <main id="welcomeCard" class="title-hero">
+    <section id="titleStart" class="title-start" aria-labelledby="titleLogo">
+      <p class="title-start__kicker"><span class="title-start__dot" aria-hidden="true"></span>A real-world treasure hunt</p>
+      <h1 id="titleLogo" class="title-logo" aria-label="StepQuest">
+        <span class="title-logo__coin" aria-hidden="true"><span class="sprite sprite--coin"></span></span>
+        <span class="title-logo__word title-logo__word--step" aria-hidden="true">Step</span>
+        <span class="title-logo__word title-logo__word--quest" aria-hidden="true">Quest</span>
+      </h1>
+      <p class="title-start__tag">Players hide treasure on real streets. Walk there, get within 20&nbsp;m, and the coins are yours.</p>
+      <ul id="worldStats" class="title-stats" aria-label="StepQuest right now" hidden></ul>
+      <div class="title-start__buttons">
+        <button type="button" class="btn title-press" data-go="registerForm"><span class="title-press__arrow" aria-hidden="true"></span>Press start</button>
+        <button type="button" class="btn btn--ghost title-continue" data-go="loginForm">I have an account</button>
+      </div>
+      <p id="who" class="title-start__who">Checking who you are…</p>
+      <ol class="title-steps" aria-label="How it works">
+        <li><span class="sprite sprite--icon-compass" aria-hidden="true"></span><strong>Pick a pin</strong><span>Treasure other players hid</span></li>
+        <li><span class="sprite sprite--explorer title-steps__walker" aria-hidden="true"></span><strong>Walk there</strong><span>Warmer… warmer… hot!</span></li>
+        <li><span class="sprite sprite--coin" aria-hidden="true"></span><strong>Win coins</strong><span>Plus prizes from players</span></li>
+      </ol>
+    </section>
 
-    <!-- Shown when you are logged out: one form at a time, so the page stays short -->
-    <div id="forms" hidden>
-      <form id="loginForm">
-        <label for="loginUser">Username</label>
-        <input id="loginUser" name="username" autocomplete="username" required>
-        <label for="loginPass">Password</label>
-        <input id="loginPass" name="password" type="password" autocomplete="current-password" required>
-        <button type="submit" class="btn">Log in</button>
-        <p class="switch">New here? <button type="button" class="link-button" data-show="registerForm">Create an account</button></p>
-      </form>
+    <!-- The dialogue box: one form at a time, so the page stays short -->
+    <section id="titleDialog" class="card title-card" aria-labelledby="dialogTitle" hidden>
+      <button type="button" class="title-card__back link-button" id="titleBack"><span aria-hidden="true">◂</span> Back</button>
+      <p class="title-card__logo"><span class="sprite sprite--coin" aria-hidden="true"></span>StepQuest</p>
+      <h2 id="dialogTitle" class="title-card__title">Welcome, explorer</h2>
+      <div id="forms" hidden>
+        <form id="loginForm">
+          <label for="loginUser">Username</label>
+          <input id="loginUser" name="username" autocomplete="username" required>
+          <label for="loginPass">Password</label>
+          <input id="loginPass" name="password" type="password" autocomplete="current-password" required>
+          <button type="submit" class="btn">Log in</button>
+          <p class="switch">New here? <button type="button" class="link-button" data-show="registerForm">Create an account</button></p>
+        </form>
 
-      <form id="registerForm" hidden>
-        <label for="regUser">Username <span class="muted">(3 to 50 letters, numbers or _)</span></label>
-        <input id="regUser" name="username" autocomplete="username" required>
-        <label for="regPass">Password <span class="muted">(at least 6 characters)</span></label>
-        <input id="regPass" name="password" type="password" autocomplete="new-password" required>
-        <button type="submit" class="btn">Create account</button>
-        <p class="switch">Already have an account? <button type="button" class="link-button" data-show="loginForm">Log in</button></p>
-      </form>
-    </div>
+        <form id="registerForm" hidden>
+          <label for="regUser">Username <span class="muted">(3 to 50 letters, numbers or _)</span></label>
+          <input id="regUser" name="username" autocomplete="username" required>
+          <label for="regPass">Password <span class="muted">(at least 6 characters)</span></label>
+          <input id="regPass" name="password" type="password" autocomplete="new-password" required>
+          <button type="submit" class="btn">Create account</button>
+          <p class="switch">Already have an account? <button type="button" class="link-button" data-show="loginForm">Log in</button></p>
+        </form>
+      </div>
 
-    <p id="message" class="message" role="status"></p>
+      <p id="message" class="message" role="status"></p>
+    </section>
   </main>
 
   <!-- Logged in: your own profile (the same view other players see), then your account settings -->
@@ -105,10 +128,55 @@
       box.className = "message " + (ok ? "ok" : "bad");
     }
 
+    // B: the title screen. "Press start" / "I have an account" open the dialogue box with that form;
+    // "Back" returns to the title. The words of each form's heading change with it.
+    const titleStart = document.getElementById("titleStart");
+    const titleDialog = document.getElementById("titleDialog");
+    const dialogTitle = document.getElementById("dialogTitle");
+    function showForm(id) {
+      const register = id === "registerForm";
+      registerForm.hidden = !register;
+      loginForm.hidden = register;
+      dialogTitle.textContent = register ? "New explorer" : "Welcome back";
+      show("", true);
+    }
+    function openDialog(id) {
+      showForm(id);
+      titleStart.hidden = true;
+      titleDialog.hidden = false;
+      document.body.classList.add("is-dialog");
+      (id === "registerForm" ? document.getElementById("regUser") : document.getElementById("loginUser")).focus();
+    }
+    document.querySelectorAll("[data-go]").forEach(button => {
+      button.addEventListener("click", () => openDialog(button.dataset.go));
+    });
+    document.getElementById("titleBack").addEventListener("click", () => {
+      titleDialog.hidden = true;
+      titleStart.hidden = false;
+      document.body.classList.remove("is-dialog");
+      document.querySelector(".title-press").focus();
+    });
+
+    // B: the live strip under the logo: how many treasures, coins and prizes right now (world.py)
+    fetch("/api/world").then(res => res.ok ? res.json() : null).then(data => {
+      if (!data || !data.items.length) return;
+      const list = document.getElementById("worldStats");
+      list.replaceChildren(...data.items.map(item => {
+        const li = document.createElement("li");
+        const value = document.createElement("strong");
+        value.textContent = item.value;
+        const label = document.createElement("span");
+        label.textContent = item.label;
+        li.append(value, label);
+        return li;
+      }));
+      list.hidden = false;
+    }).catch(() => {});
+
     function showLoggedIn(user) {
       who.textContent = user
         ? `You are logged in as ${user.username}.`
-        : "Log in to start hunting for treasure.";
+        : "";
       forms.hidden = Boolean(user);
       document.getElementById("welcomeCard").hidden = Boolean(user);
       document.getElementById("titleScreen").hidden = Boolean(user);  // A: the pixel world only on the login screen
@@ -199,12 +267,7 @@
 
     // "Create an account" / "Log in" links swap which form is visible
     document.querySelectorAll("[data-show]").forEach(button => {
-      button.addEventListener("click", () => {
-        const showRegister = button.dataset.show === "registerForm";
-        registerForm.hidden = !showRegister;
-        loginForm.hidden = showRegister;
-        show("", true);
-      });
+      button.addEventListener("click", () => showForm(button.dataset.show));
     });
 
     // After logging in, go back to the page that sent us here (e.g. "/?drag").

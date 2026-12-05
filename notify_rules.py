@@ -18,8 +18,9 @@ REPLY = "reply"          # someone replied to your comment
 HUNT_WON = "hunt_won"    # A: someone won a hunt race you were in
 STREAK_RISK = "streak_risk"  # B: your streak ends at midnight (habits.py writes the words)
 TREASURE_MISSING = "treasure_missing"  # B: players couldn't find your treasure (dnf.py writes the words)
+TREASURE_FOUND = "treasure_found"  # B: someone found your treasure and you got the hider's share (rewards.py)
 KINDS = (LIKE, COMMENT, MOVED_UP, FRIEND_REQUEST, FRIEND_ACCEPTED, SHARE, REPLY, HUNT_WON, STREAK_RISK,
-         TREASURE_MISSING)
+         TREASURE_MISSING, TREASURE_FOUND)
 
 SHOWN = 20  # how many notifications the bell lists
 
@@ -51,8 +52,8 @@ def message(kind, actor_name, subject):
         return f"{actor_name} accepted your friend request"
     if kind == HUNT_WON:
         return f'{actor_name} won the hunt "{subject}"'
-    if kind in (STREAK_RISK, TREASURE_MISSING):
-        return subject  # the whole sentence, from habits.streak_risk_text or dnf.owner_text
+    if kind in (STREAK_RISK, TREASURE_MISSING, TREASURE_FOUND):
+        return subject  # the whole sentence, from habits.streak_risk_text, dnf.owner_text or rewards.hider_text
     raise ValueError(f"Unknown notification kind: {kind}")
 
 
@@ -70,7 +71,7 @@ def link(kind, post_id=None, hunt_id=None, actor_name=None, treasure_id=None):
         return f"/hunts/{hunt_id}/replay" if hunt_id is not None else "/hunts"
     if kind == STREAK_RISK:
         return "/welcome"  # the home page: your ring and streak
-    if kind == TREASURE_MISSING:
+    if kind in (TREASURE_MISSING, TREASURE_FOUND):
         return f"/?treasure={treasure_id}" if treasure_id is not None else "/"  # opens its board
     raise ValueError(f"Unknown notification kind: {kind}")
 

@@ -5,8 +5,11 @@ from datetime import date, datetime, timedelta, timezone
 
 from app import create_app
 from models import ChallengeClaim, Journey, Treasure, User, db
-from streaks import (CHALLENGE_REWARD, CHALLENGES, challenge_list, claim_problem, local_day, streaks,
-                     week_numbers, week_start)
+from unittest.mock import patch
+
+from models import Prize
+from streaks import (CHALLENGE_POOL, CHALLENGE_REWARD, CHALLENGES, challenge_list, claim_problem, local_day,
+                     streaks, week_challenges, week_numbers, week_start)
 
 TUE = date(2026, 11, 24)  # a Tuesday
 
@@ -37,8 +40,42 @@ class TestRules(unittest.TestCase):
         monday = date(2026, 11, 23)
         finds = [(utc(2026, 11, 23), 10), (utc(2026, 11, 24), 24), (utc(2026, 11, 10), 30)]  # last one: old week
         hunts = [(utc(2026, 11, 25), 1500.4), (utc(2026, 11, 26), 700)]
-        self.assertEqual(week_numbers(finds, hunts, monday),
+        numbers = week_numbers(finds, hunts, monday)
+        self.assertEqual({k: numbers[k] for k in ("finds", "distance", "days", "bounty")},
                          {"finds": 2, "distance": 2200, "days": 4, "bounty": 1})
+        self.assertEqual(numbers["distance5"], 2200)  # the same kilometres, a bigger goal
+        self.assertEqual((numbers["hide"], numbers["prize"]), (0, 0))
+
+    def test_new_challenge_numbers(self):
+        monday = date(2026, 11, 23)
+        finds = [(utc(2026, 11, 23, 2), 10),    # 10 a.m. Monday in Taiwan
+                 (utc(2026, 11, 23, 5), 10),    # 1 p.m. the same day: two in one day
+                 (utc(2026, 11, 24, 13), 10),   # 9 p.m. Tuesday in Taiwan: after dark
+                 (utc(2026, 11, 28, 4), 10)]    # Saturday
+        hides = [utc(2026, 11, 25), utc(2026, 11, 1)]  # the second one: an old week
+        prizes = [utc(2026, 11, 29)]
+        numbers = week_numbers(finds, [], monday, hides, prizes)
+        self.assertEqual((numbers["double"], numbers["night"], numbers["weekend"]), (2, 1, 1))
+        self.assertEqual((numbers["hide"], numbers["prize"]), (1, 1))
+
+    def test_challenges_change_every_week(self):
+        monday = date(2026, 11, 23)
+        weeks = [week_challenges(monday + timedelta(weeks=i)) for i in range(12)]
+        for ids in weeks:
+            self.assertEqual(len(ids), 3)
+            self.assertEqual(ids[0], "finds")                     # always there
+            self.assertEqual(CHALLENGE_POOL[ids[1]][2], "walk")   # one walking challenge
+            self.assertEqual(CHALLENGE_POOL[ids[2]][2], "special")  # one special one
+        self.assertEqual(week_challenges(monday), weeks[0])      # the same all week, for everyone
+        self.assertGreater(len({tuple(w) for w in weeks}), 3)    # and they really change
+
+    def test_only_this_weeks_challenges_can_be_claimed(self):
+        numbers = {"finds": 3, "night": 1}
+        self.assertIn("this week", claim_problem("night", numbers, set(), ["finds", "days", "hide"]))
+        self.assertIsNone(claim_problem("night", numbers, set(), ["finds", "days", "night"]))
+        listed = challenge_list(numbers, set(), ["finds", "distance5", "night"])
+        self.assertEqual([c["id"] for c in listed], ["finds", "distance5", "night"])
+        self.assertEqual(listed[1]["text"], "0.0 / 5 km")
 
     def test_list_and_claims(self):
         numbers = {"finds": 5, "distance": 100, "days": 4, "bounty": 0}
@@ -87,7 +124,8 @@ class TestApi(unittest.TestCase):
     def test_a_new_player(self):
         data = self.week()
         self.assertEqual(data["streak"], {"current": 0, "best": 0, "today_done": False})
-        self.assertEqual(len(data["challenges"]), len(CHALLENGES))
+        self.assertEqual(len(data["challenges"]), 3)  # this week's three (streaks.week_challenges)
+        self.assertEqual(data["challenges"][0]["id"], "finds")
 
     def test_a_find_starts_a_streak(self):
         self.find(self.treasures[0])
@@ -107,6 +145,22 @@ class TestApi(unittest.TestCase):
         self.assertEqual(db.session.query(ChallengeClaim).count(), 1)
         self.assertEqual(self.player.post("/api/challenges/fly/claim").status_code, 404)
 
+    @patch("challenge_api.week_challenges", lambda monday: ["finds", "distance", "prize"])
+    def test_a_prize_counts_for_the_prize_challenge(self):
+        self.ann_coins(30)
+        r = self.player.post(f"/api/treasures/{self.treasures[0].id}/prize", json={"coins": 10})
+        self.assertEqual(r.status_code, 201)
+        prize = next(c for c in self.week()["challenges"] if c["id"] == "prize")
+        self.assertTrue(prize["done"])
+        self.assertEqual(self.player.post("/api/challenges/prize/claim").status_code, 200)
+        self.assertEqual(db.session.query(Prize).count(), 1)
+
+    def ann_coins(self, amount):
+        from models import CoinTransaction
+        db.session.add(CoinTransaction(user_id=self.ann.id, amount=amount, reason="test"))
+        db.session.commit()
+
+    @patch("challenge_api.week_challenges", lambda monday: ["finds", "distance", "night"])
     def test_hunts_count_for_distance(self):
         for t, m in zip(self.treasures, (1200, 900)):  # one saved hunt per treasure
             db.session.add(Journey(user_id=self.ann.id, treasure_id=t.id, distance_m=m,

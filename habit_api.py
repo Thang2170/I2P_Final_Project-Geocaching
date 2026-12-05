@@ -43,7 +43,7 @@ def streak_info(user, today=None):
     goal = choice.goal if choice else None
     started_on = choice.started_on if choice else today
     days = _days(user.id, today - timedelta(days=LOOKBACK_DAYS))
-    finds, hunts = _activity(user.id)
+    finds, hunts = _activity(user.id)[:2]  # B: (hides and prizes are for the challenges)
     active = {local_day(w) for w, _ in finds} | {local_day(w) for w, _ in hunts} \
         | ring_days(goal, days, today, started_on)
 

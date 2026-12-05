@@ -100,6 +100,7 @@
             markersById.get(t.id)?.getElement()?.classList.add("pin--bounty");
           }
           markMissingPin(t.id);  // B: "maybe missing" pins are greyed (not_found.js)
+          if (t.value && t.value.prize) markPrize(t.id, t.value.prize);  // B: a player prize (prize.js)
         }
         if (foundIds.has(treasure.id)) showTick(huntMarker);  // you found them all: even this one is ticked
         // B: /?treasure=<id> (from the welcome page) opens that treasure's board.
@@ -144,6 +145,7 @@
       showBoardPhoto(t.id);
       showBoardStars(t.id);
       showBoardWorth(t.id);
+      showBoardPrize(t.id);  // B: a prize waiting, and adding one (prize.js)
       showBoardCalm(t.id);  // B
       const info = infoById.get(t.id) || {};
       const verifiedLine = document.getElementById("boardVerified");
