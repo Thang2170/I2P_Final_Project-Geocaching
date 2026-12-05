@@ -230,6 +230,15 @@ def create_app(database_uri="sqlite:///geohunt.db"):
     # Off in tests (their client talks plain http), and off if STEPQUEST_HTTP=1, for anyone who
     # really has to run without HTTPS (browsers still accept it on http://localhost).
     app.config["SESSION_COOKIE_SECURE"] = not testing and os.environ.get("STEPQUEST_HTTP") != "1"
+    # B: TEST_DATABASE_URL runs the tests on a real PostgreSQL (pg_tests.py): each test app gets its
+    # own empty schema there instead of an SQLite database in memory, deleted when the app goes.
+    import pg_tests
+    test_postgres = pg_tests.test_database_url() if testing else None
+    if test_postgres:
+        schema = pg_tests.new_schema_name()
+        pg_tests.make_schema(test_postgres, schema)
+        app.config["SQLALCHEMY_DATABASE_URI"] = test_postgres
+        app.config["SQLALCHEMY_ENGINE_OPTIONS"] = pg_tests.engine_options(schema)
     db.init_app(app)
 
     # Create the tables (if missing) and save the demo treasure on the first run.
@@ -239,6 +248,12 @@ def create_app(database_uri="sqlite:///geohunt.db"):
             import strict_db
             strict_db.watch(db.session)
             strict_db.watch_queries(db.engine)
+        # B: close this app's database connections when the app is thrown away (or Python stops).
+        # Without this, each of the ~1300 test apps left one open: an "unclosed database" warning each.
+        import weakref
+        weakref.finalize(app, db.engine.dispose)
+        if test_postgres:
+            weakref.finalize(app, pg_tests.drop_schema, test_postgres, schema)  # (runs after the dispose)
         try:  # B: indexes for the link columns, also on databases made before (db_indexes.py)
             from db_indexes import add_missing_indexes
             add_missing_indexes(db)

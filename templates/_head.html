@@ -2,10 +2,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#17332d">  {# phone browser bar matches the top bar #}
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-{# Press Start 2P for headings and buttons, VT323 for reading text #}
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap">
+{# Press Start 2P for headings and buttons, VT323 for reading text. B: served by StepQuest itself
+   (static/vendor/README.md), so the pixel look works without Google Fonts, and offline. #}
+<link rel="preload" href="{{ url_for('static', filename='vendor/fonts/PressStart2P-Regular.ttf') }}" as="font" type="font/ttf" crossorigin>
+<link rel="preload" href="{{ url_for('static', filename='vendor/fonts/VT323-Regular.ttf') }}" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/fonts/fonts.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/pixel.css') }}">
 {# A: the bigger sprites, made by pixel_art.py (python pixel_art.py) #}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/sprites.css') }}">

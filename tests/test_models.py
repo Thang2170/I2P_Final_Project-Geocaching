@@ -22,6 +22,7 @@ class TestModels(unittest.TestCase):
     def tearDown(self):
         db.session.remove()
         db.drop_all()
+        db.engine.dispose()  # B: close the test database (it was left open: a warning per test)
         self.context.pop()
 
     def count_treasures(self):

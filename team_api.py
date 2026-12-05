@@ -153,6 +153,13 @@ def im_here(lock_id):
         return jsonify(error=f"You are {round(distance)} m away. Stand within {FOUND_RADIUS_M} m of "
                              f"{treasure.name} first."), 400
 
+    # B: prove you walked here (walk_proof.py), like a normal find: refused in "block" mode,
+    # otherwise allowed and, if the lock opens and pays, put on the admin page
+    from walk_proof_api import check_find, flag_find
+    refusal, reasons = check_find(me, treasure, lat, lon)
+    if refusal:
+        return jsonify(error=refusal, reasons=reasons), 403
+
     now = _now()
     db.session.execute(db.delete(TeamCheckin).where(TeamCheckin.lock_id == lock.id,
                                                     TeamCheckin.at < now - timedelta(seconds=WINDOW_S)))
@@ -163,6 +170,8 @@ def im_here(lock_id):
     for user_id in newly:
         db.session.add(TeamOpen(lock_id=lock.id, user_id=user_id, at=now))
         db.session.add(CoinTransaction(user_id=user_id, amount=TEAM_BONUS, reason=BONUS_REASON))
+    if reasons and me.id in newly:
+        flag_find(me.id, treasure.id, reasons)
     try:
         db.session.commit()
     except IntegrityError:  # two taps opened it at the same moment: the other one paid

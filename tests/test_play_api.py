@@ -146,7 +146,7 @@ class WandererApiTest(PlayApiCase):
     def test_catch_pays_once_a_day(self):
         ann = self.player("ann")
         lat, lon = position_at(NOW, self.seed())
-        with patch("wanderer_api._now", return_value=NOW):
+        with patch("wanderer_api._now", return_value=NOW), patch("walk_proof_api.check_spot", return_value=[]):
             miss = ann.post("/api/wanderer/catch", json={"lat": lat + 0.01, "lon": lon}).get_json()
             self.assertEqual(miss["result"], "cold")
             first = ann.post("/api/wanderer/catch", json={"lat": lat, "lon": lon}).get_json()
@@ -159,6 +159,20 @@ class WandererApiTest(PlayApiCase):
 
     def test_bad_position(self):
         self.assertEqual(self.player("ann").post("/api/wanderer/catch", json={"lat": "x"}).status_code, 400)
+
+    def test_walk_proof(self):
+        ann = self.player("ann")
+        lat, lon = position_at(NOW, self.seed())
+        self.app.config["WALK_PROOF"] = "block"
+        with patch("wanderer_api._now", return_value=NOW):
+            r = ann.post("/api/wanderer/catch", json={"lat": lat, "lon": lon})  # no trail: never walked
+        self.assertEqual(r.status_code, 403)
+        self.assertIn("couldn't see you walk", r.get_json()["error"])
+        self.assertEqual(self.coins("ann", "wanderer_catch"), 0)
+        self.app.config["WALK_PROOF"] = "flag"  # the default: paid (at most 30 coins a day)
+        with patch("wanderer_api._now", return_value=NOW):
+            self.assertEqual(ann.post("/api/wanderer/catch", json={"lat": lat, "lon": lon}).get_json()["coins_earned"],
+                             CATCH_COINS)
 
 
 class GhostApiTest(PlayApiCase):
@@ -243,6 +257,20 @@ class TeamApiTest(PlayApiCase):
             ann.post(f"/api/team-locks/{lock_id}/here", json=self.at("Pond"))
         self.assertEqual(self.coins("ann", "team_treasure"), 15)  # the bonus is paid once
 
+    def test_walk_proof(self):
+        from models import FindCheck
+        lock_id = self.lock(2)
+        ann, ben = self.player("ann"), self.player("ben")
+        self.app.config["WALK_PROOF"] = "block"
+        refused = ann.post(f"/api/team-locks/{lock_id}/here", json=self.at("Pond"))  # never walked there
+        self.assertEqual(refused.status_code, 403)
+        self.app.config["WALK_PROOF"] = "flag"
+        ann.post(f"/api/team-locks/{lock_id}/here", json=self.at("Pond"))
+        opened = ben.post(f"/api/team-locks/{lock_id}/here", json=self.at("Pond")).get_json()
+        self.assertTrue(opened["just_opened"])  # flag mode: paid...
+        flagged = db.session.execute(db.select(FindCheck.user_id)).scalars().all()
+        self.assertIn(self.uid("ben"), flagged)  # ...but an admin will look at it
+
     def test_list(self):
         self.lock(3)
         data = self.player("ann").get("/api/team-locks").get_json()
@@ -285,6 +313,18 @@ class TravelerApiTest(PlayApiCase):
         ben.post(f"{url}/drop", json=self.at("Bell"))
         ben.post(f"{url}/pick", json=self.at("Bell"))
         self.assertEqual(ben.post(f"{url}/drop", json=self.at("Gate")).get_json()["coins_earned"], 0)  # once only
+
+    def test_walk_proof(self):
+        from models import FindCheck
+        ann, ben = self.player("ann"), self.player("ben")
+        self.app.config["WALK_PROOF"] = "block"
+        self.assertEqual(self.release(ann).status_code, 403)  # never walked to the Pond
+        self.app.config["WALK_PROOF"] = "flag"
+        duck = self.release(ann).get_json()
+        ben.post(f"/api/travelers/{duck['id']}/pick", json=self.at("Pond"))
+        done = ben.post(f"/api/travelers/{duck['id']}/drop", json=self.at("Gate")).get_json()  # a 222 m jump
+        self.assertEqual(done["coins_earned"], 25)  # flag mode: paid...
+        self.assertIn(self.uid("ben"), db.session.execute(db.select(FindCheck.user_id)).scalars().all())
 
     def test_rules_on_release_and_carrying(self):
         ann = self.player("ann")

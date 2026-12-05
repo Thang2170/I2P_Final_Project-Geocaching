@@ -1,0 +1,53 @@
+# B: GitHub runs every test for each pull request and each push to main, twice:
+#  - "SQLite": the usual fast run, like `python -m unittest discover -s tests` on a laptop;
+#  - "PostgreSQL": the same tests on a real PostgreSQL 16, the database Neon runs (pg_tests.py),
+#    so problems that only PostgreSQL shows are caught before they reach the live site.
+# The result shows on the pull request: a green tick, or a red cross with the failing test.
+# No secrets are used: the PostgreSQL here is a throwaway one that GitHub starts for the run.
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  sqlite:
+    name: Tests (SQLite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -s tests
+
+  postgres:
+    name: Tests (PostgreSQL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -s tests

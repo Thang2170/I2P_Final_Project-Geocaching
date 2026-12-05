@@ -29,40 +29,41 @@ def demo_usernames(extra=()):
 def wipe_players(user_ids, hunt_ids=()):
     """Delete these players (and these hunts) and everything that points at them.
 
+    Two steps. First find every row that has to go (following the links again and again, since a
+    deleted post takes its likes with it, and so on). Then delete them in a safe order: the rows
+    that point at others before the rows they point at. PostgreSQL (Neon) refuses any other order;
+    SQLite didn't check, which is why this once only worked on laptops.
+
     Returns {table: rows deleted}.
     """
-    tables = {t.name: t for t in db.metadata.sorted_tables}
-    gone = {"users": set(user_ids), "hunts": set(hunt_ids)}  # table -> ids deleted (others may point at)
-    if hunt_ids:
-        db.session.execute(delete(tables["hunts"]).where(tables["hunts"].c.id.in_(hunt_ids)))
-    counts = {"hunts": len(hunt_ids)} if hunt_ids else {}
+    gone = {"users": set(user_ids), "hunts": set(hunt_ids)}  # table -> ids to delete
     changed = True
     while changed:
         changed = False
         for table in db.metadata.sorted_tables:
             if table.name == "users":
                 continue
-            pk = list(table.primary_key.columns)
+            pk = list(table.primary_key.columns)[0]
             for column in table.columns:
                 for fk in column.foreign_keys:
-                    target = fk.column.table.name
-                    ids = gone.get(target)
+                    ids = gone.get(fk.column.table.name)
                     if not ids:
                         continue
                     if column.name in KEEP_AND_CLEAR:
                         db.session.execute(update(table).where(column.in_(ids)).values({column.name: None}))
                         continue
-                    hit = set(db.session.execute(select(pk[0]).where(column.in_(ids))).scalars())
+                    hit = set(db.session.execute(select(pk).where(column.in_(ids))).scalars())
                     new = hit - gone.get(table.name, set())
-                    if not hit:
-                        continue
-                    db.session.execute(delete(table).where(column.in_(ids)))
                     if new:
                         gone.setdefault(table.name, set()).update(new)
-                        counts[table.name] = counts.get(table.name, 0) + len(new)
                         changed = True
-    db.session.execute(delete(tables["users"]).where(tables["users"].c.id.in_(user_ids)))
-    counts["users"] = len(user_ids)
+    counts = {}
+    for table in reversed(db.metadata.sorted_tables):  # the pointing rows first, users last
+        ids = gone.get(table.name)
+        if ids:
+            pk = list(table.primary_key.columns)[0]
+            db.session.execute(delete(table).where(pk.in_(ids)))
+            counts[table.name] = len(ids)
     return counts
 
 

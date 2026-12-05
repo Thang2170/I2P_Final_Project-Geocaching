@@ -627,41 +627,41 @@
   mask: var(--icon) center / 24px 24px no-repeat;
 }
 
-.px-icon--map { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/map.svg"); }
-.px-icon--flag { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/flag.svg"); }
-.px-icon--trophy { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/trophy.svg"); }
-.px-icon--chart { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/chart-bar.svg"); }
-.px-icon--sliders { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/sliders.svg"); }
-.px-icon--users { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/users.svg"); }
-.px-icon--comment { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/comment.svg"); }
-.px-icon--coin { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/coin.svg"); }
-.px-icon--bag { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/shopping-bag.svg"); }
-.px-icon--run { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/human-run.svg"); }
-.px-icon--zap { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/zap.svg"); }
-.px-icon--bell { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/notification.svg"); }
-.px-icon--expand { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/expand.svg"); }
-.px-icon--sun { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/sun.svg"); }
-.px-icon--bulb { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/lightbulb.svg"); }
-.px-icon--clock { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/clock.svg"); }
-.px-icon--gps { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/gps.svg"); }
-.px-icon--next { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/chevron-right.svg"); }
+.px-icon--map { --icon: url("../vendor/pixelarticons/map.svg"); }
+.px-icon--flag { --icon: url("../vendor/pixelarticons/flag.svg"); }
+.px-icon--trophy { --icon: url("../vendor/pixelarticons/trophy.svg"); }
+.px-icon--chart { --icon: url("../vendor/pixelarticons/chart-bar.svg"); }
+.px-icon--sliders { --icon: url("../vendor/pixelarticons/sliders.svg"); }
+.px-icon--users { --icon: url("../vendor/pixelarticons/users.svg"); }
+.px-icon--comment { --icon: url("../vendor/pixelarticons/comment.svg"); }
+.px-icon--coin { --icon: url("../vendor/pixelarticons/coin.svg"); }
+.px-icon--bag { --icon: url("../vendor/pixelarticons/shopping-bag.svg"); }
+.px-icon--run { --icon: url("../vendor/pixelarticons/human-run.svg"); }
+.px-icon--zap { --icon: url("../vendor/pixelarticons/zap.svg"); }
+.px-icon--bell { --icon: url("../vendor/pixelarticons/notification.svg"); }
+.px-icon--expand { --icon: url("../vendor/pixelarticons/expand.svg"); }
+.px-icon--sun { --icon: url("../vendor/pixelarticons/sun.svg"); }
+.px-icon--bulb { --icon: url("../vendor/pixelarticons/lightbulb.svg"); }
+.px-icon--clock { --icon: url("../vendor/pixelarticons/clock.svg"); }
+.px-icon--gps { --icon: url("../vendor/pixelarticons/gps.svg"); }
+.px-icon--next { --icon: url("../vendor/pixelarticons/chevron-right.svg"); }
 /* A: these replace emoji and arrow characters (the pixel fonts have none) */
-.px-icon--heart { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/heart.svg"); }
-.px-icon--lock { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/lock.svg"); }
-.px-icon--play { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/play.svg"); }
-.px-icon--pause { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/pause.svg"); }
-.px-icon--download { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/download.svg"); }
-.px-icon--close { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/close.svg"); }
-.px-icon--reload { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/reload.svg"); }
-.px-icon--check { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/check.svg"); }
-.px-icon--share { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/external-link.svg"); }
-.px-icon--phone { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/device-phone.svg"); }
-.px-icon--alert { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/warning-box.svg"); }
-.px-icon--trending { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/trending-up.svg"); }
+.px-icon--heart { --icon: url("../vendor/pixelarticons/heart.svg"); }
+.px-icon--lock { --icon: url("../vendor/pixelarticons/lock.svg"); }
+.px-icon--play { --icon: url("../vendor/pixelarticons/play.svg"); }
+.px-icon--pause { --icon: url("../vendor/pixelarticons/pause.svg"); }
+.px-icon--download { --icon: url("../vendor/pixelarticons/download.svg"); }
+.px-icon--close { --icon: url("../vendor/pixelarticons/close.svg"); }
+.px-icon--reload { --icon: url("../vendor/pixelarticons/reload.svg"); }
+.px-icon--check { --icon: url("../vendor/pixelarticons/check.svg"); }
+.px-icon--share { --icon: url("../vendor/pixelarticons/external-link.svg"); }
+.px-icon--phone { --icon: url("../vendor/pixelarticons/device-phone.svg"); }
+.px-icon--alert { --icon: url("../vendor/pixelarticons/warning-box.svg"); }
+.px-icon--trending { --icon: url("../vendor/pixelarticons/trending-up.svg"); }
 /* A: a smaller icon that sits inside a line of text or a button */
 .px-icon--sm { width: 16px; height: 16px; -webkit-mask-size: 16px 16px; mask-size: 16px 16px; vertical-align: -2px; }
-.px-icon--down { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/chevron-down.svg"); }
-.px-icon--buildings { --icon: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/buildings.svg"); }
+.px-icon--down { --icon: url("../vendor/pixelarticons/chevron-down.svg"); }
+.px-icon--buildings { --icon: url("../vendor/pixelarticons/buildings.svg"); }
 
 /* ---------- animations ----------
    Everything moves in steps(), never smoothly, so it looks like sprite frames. */

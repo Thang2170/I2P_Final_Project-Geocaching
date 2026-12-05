@@ -3,7 +3,7 @@
 <head>
   {% include "_head.html" %}
   <title>Hide a treasure · StepQuest</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
 </head>
 <body>
   {% set active = "upload" %}
@@ -44,7 +44,7 @@
     <p id="message" class="message" role="status"></p>
   </main>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
   <script>
     // The browser only collects the data. Python checks it and saves it.
     const form = document.getElementById("form");

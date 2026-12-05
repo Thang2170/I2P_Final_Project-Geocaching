@@ -3,7 +3,7 @@
 <head>
   {% include "_head.html" %}
   <title>Admin · StepQuest</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
 </head>
 <body>
   {% set active = "admin" %}
@@ -60,7 +60,7 @@
     </div>
   </main>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
   <script>
     // Python gathers everything (/api/admin/summary) and the page redraws it every 3 seconds,
     // so the audience sees what the player on stage does as it happens.

@@ -15,7 +15,10 @@ import gzip
 from flask import request
 
 COMPRESS_TYPES = frozenset({"text/css", "text/javascript", "application/javascript", "application/json",
-                            "text/html", "image/svg+xml", "application/manifest+json"})
+                            "text/html", "image/svg+xml", "application/manifest+json",
+                            # the pixel fonts (static/vendor/fonts): TTF shrinks to about half.
+                            # Windows and Linux name the type differently, so all three.
+                            "font/ttf", "font/sfnt", "application/x-font-ttf"})
 MIN_BYTES = 1024   # smaller than this, gzip saves almost nothing
 LEVEL = 6
 
@@ -39,7 +42,10 @@ def add_compression(app):
         if response.is_streamed and not response.direct_passthrough:
             return response  # made piece by piece: leave it alone
         response.direct_passthrough = False  # static files: read them so they can be compressed
-        data = response.get_data()
+        source = response.response
+        data = response.get_data()  # (this swaps the file for the bytes read from it...)
+        if source is not response.response and hasattr(source, "close"):
+            source.close()  # ...so close the file now, not whenever Python gets round to it
         if not should_compress(response.mimetype, len(data), response.status_code,
                                bool(response.headers.get("Content-Encoding")),
                                request.headers.get("Accept-Encoding")):

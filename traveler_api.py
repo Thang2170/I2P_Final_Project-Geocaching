@@ -103,6 +103,19 @@ def list_travelers():
                    bonus=GOAL_BONUS)
 
 
+def _walk_check(me, treasure_id, data):
+    """B: prove you walked to this treasure (walk_proof.py), like a normal find.
+
+    (error response or None, suspicious reasons). Refused only in "block" mode.
+    """
+    from walk_proof_api import check_find
+    treasure = db.session.get(Treasure, treasure_id)
+    refusal, reasons = check_find(me, treasure, data["lat"], data["lon"])
+    if refusal:
+        return (jsonify(error=refusal, reasons=reasons), 403), reasons
+    return None, reasons
+
+
 def _position():
     """(lat, lon, here_treasure_id) or raises ValueError."""
     data = request.get_json(silent=True)
@@ -124,6 +137,9 @@ def release():
     problem = release_problem(here, released)
     if problem:
         return jsonify(error=problem), 400 if here is None else 409
+    refusal, _ = _walk_check(me, here, data)
+    if refusal:
+        return refusal
     if goal == here:
         return jsonify(error="Its goal must be a different treasure from where you release it"), 400
     traveler = Traveler(name=name, goal_treasure_id=goal, created_by=me.id)
@@ -155,6 +171,9 @@ def _move(traveler_id, action):
         problem = drop_problem(moves, me.id, here)
     if problem:
         return jsonify(error=problem), 409
+    refusal, reasons = _walk_check(me, here, request.get_json(silent=True))
+    if refusal:
+        return refusal
     db.session.add(TravelerMove(traveler_id=traveler.id, action=action, user_id=me.id, treasure_id=here))
     db.session.flush()
     bonus = 0
@@ -162,6 +181,9 @@ def _move(traveler_id, action):
             and reached_goal(moves + [(DROP, me.id, here)], traveler.goal_treasure_id) is not None:
         bonus = GOAL_BONUS  # the first player to bring it to its goal
         db.session.add(CoinTransaction(user_id=me.id, amount=bonus, reason=GOAL_REASON))
+        if reasons:
+            from walk_proof_api import flag_find
+            flag_find(me.id, here, reasons)  # paid, but an admin will look at it
     db.session.commit()
     treasures, users = _lookups()
     data = _traveler_dict(traveler, me, treasures, users)

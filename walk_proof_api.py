@@ -52,19 +52,32 @@ def trail_of(user_id):
     return [tuple(r) for r in rows]
 
 
+def refusal_text(reasons):
+    return (f"We couldn't see you walk here: you {describe(reasons)}. "
+            "Keep the map open while you walk, then try again.")
+
+
+def check_spot(user, spot, lat, lon):
+    """Does the GPS trail look like a real walk to `spot` (lat, lon)? Returns the suspicious reasons.
+
+    B: used for finds, and for the new ways to play (team treasures, travelers, the wanderer).
+    """
+    now = _now()
+    reasons = suspicious_reasons(trail_of(user.id), (lat, lon), spot, now)
+    record_point(user.id, lat, lon, now)  # this tap is part of your trail too
+    db.session.commit()
+    return reasons
+
+
 def check_find(user, treasure, lat, lon):
     """Before paying for a find: (message to refuse with, or None; the suspicious reasons).
 
     In "flag" mode (the default) nothing is refused: the find is paid and flag_find() saves it
     for an admin. In "block" mode a suspicious find is refused with a message.
     """
-    now = _now()
-    reasons = suspicious_reasons(trail_of(user.id), (lat, lon), (treasure.lat, treasure.lon), now)
-    record_point(user.id, lat, lon, now)  # the claim itself is part of your trail too
-    db.session.commit()
+    reasons = check_spot(user, (treasure.lat, treasure.lon), lat, lon)
     if reasons and current_app.config.get("WALK_PROOF") == BLOCK:
-        return (f"We couldn't see you walk here: you {describe(reasons)}. "
-                "Keep the map open while you walk, then try again."), reasons
+        return refusal_text(reasons), reasons
     return None, reasons
 
 

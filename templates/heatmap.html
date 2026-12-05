@@ -3,7 +3,7 @@
 <head>
   {% include "_head.html" %}
   <title>Heat map · StepQuest</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
   <style>
     /* B: the campus heat map (heatmap.py). Python decides which hexagons show (5+ different
        players), their shade and every sentence; this page draws them. One orange, light to dark. */
@@ -45,7 +45,7 @@
     </table>
   </main>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
   <script>
     const SHADES = [null, "#f5a56b", "#ec7f3c", "#d9622b", "#a8441a", "#6e2a0e"];  // level 1..5
     const map = L.map("heatMap");
