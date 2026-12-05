@@ -24,7 +24,7 @@ from admin_api import is_admin
 from auth_api import current_user
 from collectibles import (can_manage, check_glb, clean_code, make_code, parse_name, parse_trophy,
                           still_to_find, utc_iso)
-from location import FOUND_RADIUS_M, haversine_m
+from location import FOUND_RADIUS_M, find_radius_m, haversine_m
 from models import Treasure, db
 import storage  # A: instance/models on a laptop, Cloudinary on Vercel
 from treasure_input import parse_number
@@ -188,8 +188,8 @@ def api_collect():
 def collect_here(treasure_id):
     """Collect a treasure's trophy by standing at it (the map calls this when you arrive).
 
-    The phone only says where it is: Python checks you are within FOUND_RADIUS_M (20 m),
-    the same rule that pays the coins. Scanning the QR code still works too.
+    The phone only says where it is: Python checks you are within FOUND_RADIUS_M (20 m, a bit more
+    when the phone's GPS is poor: location.find_radius_m), the same rule that pays the coins. Scanning the QR code still works too.
     """
     user = current_user()
     if user is None:
@@ -210,8 +210,9 @@ def collect_here(treasure_id):
     except ValueError as err:
         return jsonify(error=str(err)), 400
     distance_m = haversine_m(lat, lon, treasure.lat, treasure.lon)
-    if distance_m > FOUND_RADIUS_M:
-        return jsonify(error=f"You are {round(distance_m)} m away. Get within {FOUND_RADIUS_M} m.",
+    radius = find_radius_m(data.get("accuracy"))
+    if distance_m > radius:
+        return jsonify(error=f"You are {round(distance_m)} m away. Get within {radius} m.",
                        distance_m=round(distance_m, 1)), 400
 
     try:

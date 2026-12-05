@@ -10,10 +10,11 @@ from sqlalchemy.exc import IntegrityError
 
 from auth_api import current_user
 from coins import ALREADY_FOUND, COINS_PER_FIND, OWN_TREASURE, TOO_FAR, claim_problem
-from location import FOUND_RADIUS_M, haversine_m
+from location import find_radius_m, haversine_m
 from models import CoinTransaction, Treasure, db
 from treasure_input import parse_number
-from treasure_value import coins_for, explain, label
+from rewards import prize_note, reward_lines, reward_total
+from treasure_value import breakdown, coins_for, explain, label
 
 coin_api = Blueprint("coin_api", __name__)
 
@@ -52,14 +53,19 @@ def find_times():
 
 
 def current_values(treasures, now=None):
-    """B: {treasure id: {"coins", "label", "note"}}: what each treasure pays right now (treasure_value.py)."""
+    """B: {treasure id: {"coins", "label", "note", "prize", "prize_note"}}: what each treasure pays
+    right now (treasure_value.py), and any prize players put on it (rewards.py)."""
     from datetime import datetime, timezone
+    from prize_api import open_pots  # here, not at the top: prize_api imports this file
     now = now or datetime.now(timezone.utc)
     times = find_times()
+    pots = open_pots()
     out = {}
     for t in treasures:
         coins = coins_for(t.created_at, times.get(t.id, []), now)
-        out[t.id] = {"coins": coins, "label": label(coins), "note": explain(coins)}
+        pot = pots.get(t.id, 0)
+        out[t.id] = {"coins": coins, "label": label(coins), "note": explain(coins),
+                     "prize": pot, "prize_note": prize_note(pot)}
     return out
 
 
@@ -75,7 +81,11 @@ def coins():
 
 @coin_api.route("/api/treasures/<int:treasure_id>/claim", methods=["POST"])
 def claim_treasure(treasure_id):
-    """Claim the coins for a treasure. Send JSON or form fields: lat, lon (where you are)."""
+    """Claim the coins for a treasure. Send JSON or form fields: lat, lon (where you are).
+
+    B: and accuracy, the phone's own guess of how far off its GPS is: a poor fix gets a slightly
+    bigger circle (location.find_radius_m).
+    """
     user = current_user()
     if user is None:
         return jsonify(error="Log in first"), 401
@@ -97,11 +107,12 @@ def claim_treasure(treasure_id):
 
     distance_m = haversine_m(lat, lon, treasure.lat, treasure.lon)
     already_found = treasure_id in found_treasure_ids(user.id)
-    problem = claim_problem(distance_m, user.id, treasure.created_by, already_found)
+    radius = find_radius_m(data.get("accuracy"))
+    problem = claim_problem(distance_m, user.id, treasure.created_by, already_found, radius)
 
     if problem == TOO_FAR:
         return jsonify(error=f"You are {round(distance_m)} m away. "
-                             f"Get within {FOUND_RADIUS_M} m to find it.",
+                             f"Get within {radius} m to find it.",
                        distance_m=round(distance_m, 1)), 400
     if problem is not None:
         status, message = PROBLEMS[problem]
@@ -128,19 +139,34 @@ def claim_treasure(treasure_id):
         return jsonify(error=refusal, reasons=reasons), 403
 
     # B: the treasure's value right now (treasure_value.py): more if nobody found it lately
-    earned = current_values([treasure])[treasure.id]["coins"]
+    from datetime import datetime, timezone
+    parts = breakdown(treasure.created_at, find_times().get(treasure.id, []), datetime.now(timezone.utc))
+    earned = parts["total"]
     db.session.add(CoinTransaction(user_id=user.id, amount=earned,
                                    reason=FOUND_REASON, treasure_id=treasure_id))
     if reasons:
         flag_find(user.id, treasure_id, reasons)  # paid, but an admin will look at it
+    try:
+        db.session.flush()  # the "one payment per treasure" rule is checked here
+    except IntegrityError:  # a double tap: the other request was paid a moment ago
+        db.session.rollback()
+        return jsonify(error=PROBLEMS[ALREADY_FOUND][1]), 409
+    # B: prizes other players put on it, and the hider's share (rewards.py), in the same save
+    from prize_api import award_prizes, pay_hider  # here: prize_api imports this file
+    prizes = award_prizes(user.id, treasure_id)
+    hider_coins = pay_hider(treasure, user.id)
     try:
         db.session.commit()
     except IntegrityError:  # a double tap: the other request was paid a moment ago
         db.session.rollback()
         return jsonify(error=PROBLEMS[ALREADY_FOUND][1]), 409
 
+    lines = reward_lines(parts, prizes)
     # B: riddle chains (riddles.py): this find may finish a chain, which pays a bonus
     from riddle_api import pay_finished_chains  # here: riddle_api imports this file
     chains = pay_finished_chains(user.id, treasure_id)
-    return jsonify(treasure=treasure.name, coins_earned=earned, balance=get_balance(user.id),
-                   chains_completed=chains)
+    hider = treasure.creator.username if treasure.creator is not None else None
+    return jsonify(treasure=treasure.name, coins_earned=reward_total(lines), balance=get_balance(user.id),
+                   chains_completed=chains,
+                   reward={"total": reward_total(lines), "lines": lines,
+                           "hider": hider, "hider_coins": hider_coins})

@@ -917,3 +917,38 @@ class TravelerMove(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
     treasure_id = db.Column(db.Integer, db.ForeignKey("treasures.id"), nullable=False)  # where (picked from, or left at)
     at = db.Column(db.DateTime, default=_utcnow, nullable=False)
+
+
+class HiderReward(db.Model):
+    """B: the coins a hider got because another player found their treasure (rewards.py).
+
+    One row per find, so a treasure pays its hider once per finder. The coins themselves are a
+    row in coin_transactions; notification_id is the bell's "alice found your treasure" line.
+    """
+
+    __tablename__ = "hider_rewards"
+    __table_args__ = (db.UniqueConstraint("finder_id", "treasure_id", name="one_hider_reward_per_find"),)
+    id = db.Column(db.Integer, primary_key=True)
+    hider_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    finder_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    treasure_id = db.Column(db.Integer, db.ForeignKey("treasures.id"), nullable=False)
+    coins = db.Column(db.Integer, nullable=False)
+    notification_id = db.Column(db.Integer, db.ForeignKey("notifications.id"), nullable=True)
+    created_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
+
+
+class Prize(db.Model):
+    """B: coins a player put on a treasure for the next finder (rewards.py).
+
+    Waiting while won_by is empty. The sponsor paid when they put it up (a minus row in
+    coin_transactions); the winner gets a plus row when they find the treasure.
+    """
+
+    __tablename__ = "prizes"
+    id = db.Column(db.Integer, primary_key=True)
+    treasure_id = db.Column(db.Integer, db.ForeignKey("treasures.id"), nullable=False, index=True)
+    sponsor_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    coins = db.Column(db.Integer, nullable=False)
+    won_by = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
+    won_at = db.Column(db.DateTime, nullable=True)
+    created_at = db.Column(db.DateTime, default=_utcnow, nullable=False)

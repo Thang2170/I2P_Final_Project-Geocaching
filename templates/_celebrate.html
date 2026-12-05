@@ -214,7 +214,7 @@
     // ---------- called by the map when you arrive. Returns true if a new trophy was collected.
     window.celebrateCollectible = async (treasureId, name, lat, lon) => {
       const res = await fetch(`/api/treasures/${treasureId}/collect-here`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lat, lon })
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lat, lon, accuracy: window.gpsAccuracy ?? null })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.new) return false;  // too far, your own treasure, or already on your shelf

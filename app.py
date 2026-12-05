@@ -2,7 +2,7 @@ import os
 
 from flask import Flask, jsonify, redirect, render_template, request, url_for
 
-from location import FOUND_RADIUS_M, haversine_m
+from location import find_radius_m, haversine_m
 from models import Treasure, db, seed_demo_data, seed_demo_hunt
 
 from admin_api import admin_api
@@ -48,6 +48,8 @@ from replay_api import replay_api
 from route_access_api import route_access_api
 from heatmap_api import heatmap_api
 from presenter_api import presenter_api
+from prize_api import prize_api
+from world_api import world_api
 from trail_api import trail_api
 from treasure_api import treasure_api
 from walk_api import walk_api
@@ -209,6 +211,8 @@ def create_app(database_uri="sqlite:///geohunt.db"):
     app.register_blueprint(route_access_api)  # B: step-free routes (route_access.py)
     app.register_blueprint(heatmap_api)  # B: the campus heat map (heatmap.py)
     app.register_blueprint(presenter_api)  # B: presenter mode for the demo (presenter.py)
+    app.register_blueprint(prize_api)  # B: prizes on treasures and the hider's share (rewards.py)
+    app.register_blueprint(world_api)  # B: live numbers for the title screen (world.py)
     # B: login cookies are signed with this key. It is never a fixed text in the code any more
     # (anyone could read that in the repo); see secret_key.py.
     app.config["SECRET_KEY"] = _secret_key(app, database_uri)
@@ -305,7 +309,19 @@ def create_app(database_uri="sqlite:///geohunt.db"):
             return jsonify(error="No such treasure"), 404
 
         meters = haversine_m(lat, lon, treasure.lat, treasure.lon)
-        return jsonify(treasure=treasure.name, meters=round(meters, 1), found=meters <= FOUND_RADIUS_M)
+        # B: a poor GPS fix gets a slightly bigger circle (location.find_radius_m), and the map's
+        # hot-and-cold line compares with the distance it saw last time (warmth.py)
+        radius = find_radius_m(request.args.get("accuracy"))
+        previous = None
+        try:
+            previous = float(request.args["prev"])
+        except (KeyError, ValueError):
+            pass
+        if previous is not None and not 0 <= previous < 40_000_000:
+            previous = None  # not a distance on Earth (also catches nan and inf)
+        from warmth import feel
+        return jsonify(treasure=treasure.name, meters=round(meters, 1), found=meters <= radius,
+                       radius_m=radius, feel=feel(previous, meters, radius))
 
     _add_error_pages(app)  # B: StepQuest pages for "not found" and "something went wrong"
     from gzip_responses import add_compression

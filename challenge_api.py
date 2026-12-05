@@ -12,9 +12,9 @@ from flask import Blueprint, jsonify
 from sqlalchemy.exc import IntegrityError
 
 from auth_api import current_user
-from models import ChallengeClaim, CoinTransaction, Journey, db
-from streaks import (CHALLENGE_REWARD, challenge_list, claim_problem, local_day, week_numbers,
-                     week_start)
+from models import ChallengeClaim, CoinTransaction, Journey, Prize, Treasure, db
+from streaks import (CHALLENGE_REWARD, challenge_list, claim_problem, local_day, week_challenges,
+                     week_numbers, week_start)
 
 challenge_api = Blueprint("challenge_api", __name__)
 
@@ -26,13 +26,16 @@ def _now():
 
 
 def _activity(user_id):
-    """(finds as (when, coins), hunts as (when, metres)) for this player."""
+    """(finds as (when, coins), hunts as (when, metres), hides, prizes) for this player."""
     from coin_api import FOUND_REASON  # here, not at the top: coin_api imports many files
     finds = db.session.execute(db.select(CoinTransaction.created_at, CoinTransaction.amount).where(
         CoinTransaction.user_id == user_id, CoinTransaction.reason == FOUND_REASON)).all()
     hunts = db.session.execute(db.select(Journey.created_at, Journey.distance_m).where(
         Journey.user_id == user_id)).all()
-    return [tuple(r) for r in finds], [tuple(r) for r in hunts]
+    # B: the treasures you hid and the prizes you put up (for "hide" and "prize")
+    hides = db.session.execute(db.select(Treasure.created_at).where(Treasure.created_by == user_id)).scalars().all()
+    prizes = db.session.execute(db.select(Prize.created_at).where(Prize.sponsor_id == user_id)).scalars().all()
+    return [tuple(r) for r in finds], [tuple(r) for r in hunts], list(hides), list(prizes)
 
 
 def _claimed(user_id, monday):
@@ -44,15 +47,16 @@ def _state(user):
     now = _now()
     today = local_day(now)
     monday = week_start(today)
-    finds, hunts = _activity(user.id)
+    finds, hunts, hides, prizes = _activity(user.id)
     # B: the streak also counts closed daily rings and streak freezes (habits.py, habit_api.py)
     from habit_api import streak_info
     info = streak_info(user, today)
-    numbers = week_numbers(finds, hunts, monday)
+    numbers = week_numbers(finds, hunts, monday, hides, prizes)
+    ids = week_challenges(monday)  # B: three challenges, new ones every week (streaks.py)
     return monday, numbers, {
         "streak": {"current": info["current"], "best": info["best"], "today_done": info["today_done"]},
         "week": {"start": monday.isoformat(), "end": (monday + timedelta(days=6)).isoformat()},
-        "challenges": challenge_list(numbers, _claimed(user.id, monday)),
+        "challenges": challenge_list(numbers, _claimed(user.id, monday), ids),
     }
 
 
@@ -70,7 +74,7 @@ def claim(challenge_id):
     if user is None:
         return jsonify(error="Log in first"), 401
     monday, numbers, _ = _state(user)
-    problem = claim_problem(challenge_id, numbers, _claimed(user.id, monday))
+    problem = claim_problem(challenge_id, numbers, _claimed(user.id, monday), week_challenges(monday))
     if problem:
         return jsonify(error=problem), 404 if problem == "No such challenge" else 400
     db.session.add(ChallengeClaim(user_id=user.id, week_start=monday, challenge_id=challenge_id))

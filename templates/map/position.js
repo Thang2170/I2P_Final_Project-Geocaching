@@ -100,14 +100,39 @@
       trek.hidden = false;
     }
 
-    // Ask Python how far you are from the treasure you are hunting
+    // B: hot and cold. Python compares with the distance we saw last time and writes the words
+    // (warmth.py); the page only colours the line by its "heat".
+    const feelLine = document.getElementById("feel");
+    let lastMeters = { id: null, meters: null };
+    function showFeel(feel) {
+      if (!feel) { feelLine.hidden = true; return; }
+      feelLine.textContent = feel.text;
+      feelLine.dataset.heat = feel.heat;
+      feelLine.dataset.trend = feel.trend || "";
+      feelLine.hidden = false;
+      // replay the little pulse when you get warmer or colder
+      feelLine.classList.remove("is-pulsing");
+      if (feel.trend === "warmer" || feel.trend === "colder") {
+        void feelLine.offsetWidth;
+        feelLine.classList.add("is-pulsing");
+      }
+    }
+
+    // Ask Python how far you are from the treasure you are hunting.
+    // B: with the phone's GPS accuracy (a poor fix gets a slightly bigger circle, location.py)
+    // and the last distance we saw (for warmer / colder).
     async function updateDistance(lat, lon) {
       const askedFor = huntId;
+      const query = new URLSearchParams({ lat, lon, treasure_id: huntId });
+      if (Number.isFinite(window.gpsAccuracy)) query.set("accuracy", window.gpsAccuracy);
+      if (lastMeters.id === huntId && lastMeters.meters !== null) query.set("prev", lastMeters.meters);
       try {
-        const res = await fetch(`/api/distance?lat=${lat}&lon=${lon}&treasure_id=${huntId}`);
+        const res = await fetch(`/api/distance?${query}`);
         const data = await res.json();
         if (askedFor !== huntId) return;  // you picked another treasure meanwhile
         if (!res.ok) throw new Error(data.error || "Distance request failed");
+        lastMeters = { id: askedFor, meters: data.meters };
+        showFeel(data.feel);
         if (data.found) {
           statusBox.textContent = foundText(data.treasure, askedFor);
           trek.style.setProperty("--done", "1");
@@ -158,7 +183,10 @@
       statusBox.textContent = "Location is not supported by this browser.";
     } else {
       navigator.geolocation.watchPosition(
-        pos => showPosition(pos.coords.latitude, pos.coords.longitude),
+        pos => {
+          window.gpsAccuracy = pos.coords.accuracy;  // B: metres; Python decides what it allows
+          showPosition(pos.coords.latitude, pos.coords.longitude);
+        },
         err => { statusBox.textContent = "Location problem: " + err.message; },
         { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 }
       );
