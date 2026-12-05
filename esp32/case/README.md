@@ -1,12 +1,12 @@
 # Wristband case (3D print)
 
-Three files to print, all made by `make_case.py`:
+Files made by `make_case.py`:
 
 | File | What it is | Time on a Bambu A1 |
 |---|---|---|
-| `fit_test.stl` | only the bottom 5 mm: sensor pockets, skin window, strap slots | ~15 min |
-| `pod_base.stl` | the tray | ~1.5–2 h |
-| `pod_lid.stl` | push-on lid | ~30 min |
+| `fit_test.stl` | only the bottom 5 mm: sensor pockets, skin window, strap slots. Print it first | ~15 min |
+| `pod_print.stl` | **the base and the lid side by side: prints both in one go** | ~2–2.5 h |
+| `pod_assembly.glb` | the whole band with every part, wire and the strap. To look at, not to print (opens in Windows 3D Viewer) | |
 
 Size: **50 × 64 × 21 mm** (65 mm along the strap, counting the strap bars). Fits a 38 mm velcro strap.
 
@@ -14,7 +14,8 @@ Size: **50 × 64 × 21 mm** (65 mm along the strap, counting the strap bars). Fi
 
 - **Filament:** PLA. **Nozzle:** 0.4 mm. **Layer height:** 0.2 mm. **Infill:** 15%. **Walls:** 3.
 - **Supports: off.** Nothing needs them. The USB-C openings are short bridges.
-- **Orientation:** as loaded. The base sits on its floor, and the lid sits on its flat plate with the rim up.
+- **Orientation:** as loaded. The base sits on its floor, and the lid sits next to it on its flat plate with the rim up.
+  If Bambu Studio asks whether to load it as one object with several parts, either answer works.
 - Print `fit_test.stl` first. Check that:
   - the heart sensor and the motion board drop into their pockets;
   - the velcro slides through both slots;
@@ -58,6 +59,12 @@ From the skin up:
 6. Press the lid on.
    - **No switch:** to turn the band off, pop the lid and unplug the battery connector.
    - You charge through the TP4056's port and program through the C3's port, without opening the case.
+7. **Thread the strap** (one-piece velcro with a plastic buckle):
+   1. Lay it across the lid, fluffy side up.
+   2. Push the hook end down through one slot (between the bar and the wall), round under the wrist, and up through the other slot. The buckle end is too wide for the slots, so always thread the hook end.
+   3. On the wrist, pass the hook end through the buckle, pull it snug, fold it back and press it onto the fluffy side.
+
+   The strap never runs under the pod, so the heart sensor touches the skin, and it holds the lid on.
 
 ## Honest limits
 
