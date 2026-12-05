@@ -41,6 +41,14 @@ class TestAuthApi(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn(b"Log in", r.data)
 
+    def test_press_start_opens_the_log_in_box(self):
+        # B: one button on the title screen; the log-in box has the "create one" line
+        html = self.client.get("/login").get_data(as_text=True)
+        self.assertEqual(html.count("data-go="), 1)
+        self.assertIn('class="btn title-press" data-go="loginForm"', html)
+        self.assertNotIn("I have an account", html)
+        self.assertIn("Don't have an account?", html)
+
     def test_register_creates_user_and_logs_in(self):
         r = self.register()
         self.assertEqual(r.status_code, 201)

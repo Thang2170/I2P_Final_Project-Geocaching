@@ -597,7 +597,8 @@ input[type="file"]::file-selector-button {
 .title-stats strong { font-family: var(--font-ui); font-weight: 800; font-size: 22px; }
 .title-stats span { font-family: var(--font-ui); font-size: 13px; }
 .title-press { font-size: 17px; }
-.title-continue { font-size: 15px; }
+.title-card .switch { margin-top: var(--space-4); font: 400 14px/1.4 var(--font-ui); color: var(--color-ink-muted); text-align: center; }
+.title-card .switch .link-button { font-size: 14px; }
 .reward__title { font-family: var(--font-ui); font-weight: 800; }
 
 /* Motion: keep simple fades only when people ask for less movement */
