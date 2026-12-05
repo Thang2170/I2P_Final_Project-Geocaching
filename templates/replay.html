@@ -3,7 +3,7 @@
 <head>
   {% include "_head.html" %}
   <title>Replay: {{ hunt_name }} · StepQuest</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
   <style>
     /* B: hunt race replay (replay.py). Python sends the paths, the speed and every sentence;
        this page only moves the dots. One fixed colour per player, in the order Python lists them. */
@@ -46,7 +46,7 @@
     <ul id="racers" class="racers" aria-label="Players"></ul>
   </main>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
   <script>
     const HUNT_ID = {{ hunt_id | tojson }};
     const COLOURS = ["#8a8a8a", "#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];

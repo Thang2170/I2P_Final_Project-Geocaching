@@ -5,9 +5,9 @@
   <title>Collection · StepQuest</title>
   {# A: Google's <model-viewer> shows the 3D trophies and opens AR on phones (Android Scene
      Viewer, iPhone Quick Look). Python makes the trophies (voxel_models.py). #}
-  <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@3.5.0/dist/model-viewer.min.js"></script>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script type="module" src="/static/vendor/model-viewer/model-viewer.min.js"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
+  <script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
   <style>
     .collection-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
     .collection-head .btn { width: auto; margin: 0; padding: 10px 14px; font-size: 12px; }

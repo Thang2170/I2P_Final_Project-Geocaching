@@ -46,6 +46,12 @@ On your laptop nothing changes: without these settings the app still uses `insta
 
 You don't create any tables: the app does that itself the first time it starts (`db.create_all()`).
 
+**Check the database clock once.** The app saves times in UTC, and PostgreSQL shifts them by its own
+time zone, so it must be UTC. In Neon's **SQL Editor** run `SHOW timezone;`. If the answer is not
+`UTC`, `GMT` or `Etc/UTC`, run `ALTER DATABASE neondb SET timezone TO 'UTC';` once (use your
+database's name if it isn't `neondb`). A database set to Taiwan time made "seconds ago" 8 hours off
+in the PostgreSQL tests.
+
 ### Put the demo data into Neon (from your laptop)
 
 In PowerShell, in the project folder, with the venv on:
@@ -135,6 +141,19 @@ says what went wrong.
 
 Push to GitHub: Vercel deploys again by itself. The database and files stay, because they live in
 Neon and Cloudinary, not on Vercel.
+
+## Practise on a copy, not on the live data
+
+Neon can make a **branch**: a copy of the database you can change freely. Use it for rehearsals and
+for `reset_demo.py`, so the live site keeps its real players:
+
+1. Neon → your project → **Branches** → make a new branch from `main` and name it `rehearsal`.
+2. Copy that branch's connection string (it has its own address).
+3. On your laptop: `$env:DATABASE_URL = "postgresql://...the rehearsal branch..."`, then run
+   `python reset_demo.py`, then `Remove-Item Env:DATABASE_URL`.
+4. To show the rehearsal copy online, put that address in Vercel's **Preview** environment only.
+
+Delete the branch when you are done. The live database is never touched.
 
 ## What changed in the code (for the team)
 

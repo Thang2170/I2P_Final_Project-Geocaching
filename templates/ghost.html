@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   {% include "_head.html" %}
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/play.css') }}">
   <title>Ghost race · StepQuest</title>
   <style>
@@ -35,7 +35,7 @@
     <div id="ghostMap" class="play-map" role="img" aria-label="Map with you and the ghost"></div>
   </main>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
   <script src="{{ url_for('static', filename='js/where.js') }}"></script>
   <script>
     // B: ghost.py says where the ghost is and who leads. This page only moves the dots.

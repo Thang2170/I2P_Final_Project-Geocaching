@@ -195,6 +195,18 @@ python -m unittest
 
 All tests live in `tests/` and use a throwaway in-memory database, so they never touch your own data.
 
+**On Windows:** if `pip` or `python` is blocked with "An Application Control policy has blocked this
+file", run pip through Python instead: `python -m pip install -r requirements.txt`.
+
+**On PostgreSQL too (the database Neon runs):** GitHub does this by itself for every pull request
+(`.github/workflows/tests.yml`; the result shows on the pull request). To do it yourself, point
+`TEST_DATABASE_URL` at a PostgreSQL you can throw away (never Neon's live one). Each test gets its
+own empty schema there, deleted afterwards (`pg_tests.py`):
+
+```bash
+TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/postgres python -m unittest discover -s tests
+```
+
 ## Team
 
 Built by a team of three students 

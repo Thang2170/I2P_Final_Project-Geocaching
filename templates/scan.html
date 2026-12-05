@@ -5,7 +5,7 @@
   <title>Scan · StepQuest</title>
   {# A: jsQR reads QR codes from camera pictures. The camera itself is the browser's (getUserMedia),
      which only works on https:// or localhost. #}
-  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+  <script src="{{ url_for('static', filename='vendor/jsqr/jsQR.js') }}"></script>
   <style>
     .scanner { position: relative; margin: 16px 0; background: var(--px-ink); box-shadow: var(--px-edge); }
     .scanner video { display: block; width: 100%; max-height: 60vh; object-fit: cover; }

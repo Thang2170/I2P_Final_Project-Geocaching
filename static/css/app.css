@@ -1091,7 +1091,7 @@ input[type="file"]:focus-visible::file-selector-button { outline: 4px solid var(
 .hunt-card__stats strong {
   display: block;
   font-family: var(--font-pixel);
-  font-size: clamp(9px, 2.4vw, 11px);
+  font-size: clamp(12px, 3vw, 14px);  /* B: was 9px on phones */
   font-weight: 400;
   line-height: 1.6;
   font-variant-numeric: tabular-nums;
@@ -1660,7 +1660,7 @@ a.player-link:focus-visible { outline: 4px solid var(--px-gold); outline-offset:
 .bell__empty { margin: 0; padding: 14px; color: var(--px-muted); font-size: 18px; }
 
 /* B: treasure ratings. Stars on the info board, and the rate box after a find. */
-.board__stars { margin: 6px 0 0; color: var(--px-gold-dark); font-size: 12px; }
+.board__stars { margin: 6px 0 0; color: var(--px-gold-dark); font-size: 18px; }
 .board__stars:empty { display: none; }
 
 .rate-box[hidden] { display: none; }
@@ -1952,7 +1952,7 @@ button.post__likes[hidden] { display: none; }
 .trail-stop__n { font-family: var(--font-pixel); font-size: 11px; color: #14231f; }
 
 /* B: what a treasure pays right now (treasure_value.py): the info-board line and bounty pins */
-.board__worth { margin: 6px 0 0; font-size: 12px; color: var(--px-ink); }
+.board__worth { margin: 6px 0 0; font-size: 18px; color: var(--px-ink); }
 .board__worth:empty { display: none; }
 .board__worth--bounty { color: var(--px-gold-dark); }
 .board__worth--popular { color: var(--px-muted); }
@@ -2237,8 +2237,8 @@ button.post__likes[hidden] { display: none; }
 /* ---------- A: icons that replace emoji around the site ---------- */
 /* A passed trail checkpoint shows a pixel tick (it used to be the ✓ character) */
 .trail-stop--done .trail-stop__n { display: block; width: 12px; height: 12px; background: var(--px-good);
-  -webkit-mask: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/check.svg") center / 12px 12px no-repeat;
-  mask: url("https://cdn.jsdelivr.net/npm/pixelarticons@1.8.1/svg/check.svg") center / 12px 12px no-repeat; }
+  -webkit-mask: url("../vendor/pixelarticons/check.svg") center / 12px 12px no-repeat;
+  mask: url("../vendor/pixelarticons/check.svg") center / 12px 12px no-repeat; }
 /* The onboarding checklist: an empty pixel box, ticked when done */
 .tour__tick { display: inline-block; flex: none; width: 14px; height: 14px; margin-right: 8px;
               box-shadow: inset 0 0 0 2px var(--px-ink); vertical-align: -2px; }

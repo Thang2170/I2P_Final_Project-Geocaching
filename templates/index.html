@@ -7,9 +7,8 @@
   <meta name="description" content="Players hide treasures around the city. Walk to one, get within 20 m and the coins are yours.">
   <title>StepQuest</title>
 
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+  {# B: the pixel fonts, served by StepQuest itself (static/vendor/README.md) #}
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fonts/fonts.css') }}">
 
   <!-- pixel.css: palette, sprites, icons and animations shared with the app pages -->
   <link rel="stylesheet" href="{{ url_for('static', filename='css/pixel.css') }}">

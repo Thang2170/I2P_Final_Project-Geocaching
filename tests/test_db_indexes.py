@@ -13,7 +13,8 @@ from models import db
 
 
 def index_names():
-    return {row[0] for row in db.session.execute(text("SELECT name FROM sqlite_master WHERE type = 'index'"))}
+    from db_indexes import _existing  # SQLite or PostgreSQL, whichever the tests run on
+    return _existing(db.session.connection())
 
 
 class WantedIndexesTest(unittest.TestCase):
@@ -41,8 +42,9 @@ class AddIndexesTest(unittest.TestCase):
             for name, _, _ in wanted_indexes(db.metadata):
                 self.assertIn(name, names)
             self.assertEqual(add_missing_indexes(db), [])  # safe to run again
-            plan = db.session.execute(text("EXPLAIN QUERY PLAN SELECT * FROM post_comments WHERE post_id = 1")).all()
-            self.assertIn("ix_post_comments_post_id", str(plan))  # the database really uses it
+            if db.engine.dialect.name == "sqlite":  # (PostgreSQL skips indexes on tiny tables)
+                plan = db.session.execute(text("EXPLAIN QUERY PLAN SELECT * FROM post_comments WHERE post_id = 1")).all()
+                self.assertIn("ix_post_comments_post_id", str(plan))  # the database really uses it
             db.session.remove()
             db.engine.dispose()
 

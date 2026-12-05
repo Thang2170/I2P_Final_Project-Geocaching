@@ -3,7 +3,7 @@
 <head>
   {% include "_head.html" %}
   <title>Map · StepQuest</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
 </head>
 <body class="map-page">
   {% set active = "map" %}
@@ -191,7 +191,7 @@
     </aside>
   </div>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
   <script>
     const treasure = {{ treasure | tojson }};
 

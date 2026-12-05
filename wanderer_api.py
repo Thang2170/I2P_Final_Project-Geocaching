@@ -84,6 +84,14 @@ def catch():
         return jsonify(result=result, text=hint, coins_earned=0)
     if _caught_today(me.id, now):
         return jsonify(result=result, text="You caught it again! One reward a day: come back tomorrow.", coins_earned=0)
+    # B: prove you walked here (walk_proof.py), with the same switch as finds: refused in "block"
+    # mode. In "flag" mode it is paid (the wanderer is not a treasure an admin could review, and it
+    # pays only CATCH_COINS once a day, so a faked catch gains little).
+    from walk_proof import BLOCK
+    from walk_proof_api import check_spot, refusal_text
+    reasons = check_spot(me, position_at(now, seed_for(current_app)), lat, lon)
+    if reasons and current_app.config.get("WALK_PROOF") == BLOCK:
+        return jsonify(error=refusal_text(reasons), reasons=reasons), 403
     db.session.add(WandererCatch(user_id=me.id, day=_today(now)))
     db.session.add(CoinTransaction(user_id=me.id, amount=CATCH_COINS, reason=CATCH_REASON))
     try:

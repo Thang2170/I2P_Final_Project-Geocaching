@@ -3,7 +3,7 @@
 <head>
   {% include "_head.html" %}
   <title>Territory · StepQuest</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
   <style>
     /* B: claim the campus (territory.py). Python decides who owns each hexagon. */
     .terr { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 24px; align-items: start; }
@@ -48,7 +48,7 @@
     </div>
   </main>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
   <script>
     const ORIGIN = {{ origin | list | tojson }};
     const map = L.map("terrMap").setView(ORIGIN, 16);
