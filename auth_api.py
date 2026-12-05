@@ -72,7 +72,8 @@ def login():
         return jsonify(error=str(err)), 400
 
     # B: slow down password guessing (login_guard.py)
-    key, place, now = username.lower(), _place(), _now()
+    # (cut to the column's 50 letters: no account has a longer name, and Neon refuses longer text)
+    key, place, now = username.lower()[:50], _place(), _now()
     db.session.execute(db.delete(LoginFailure).where(
         LoginFailure.username == key, LoginFailure.at < now - timedelta(seconds=WINDOW_S)))
     fails = db.session.execute(db.select(LoginFailure.at).where(

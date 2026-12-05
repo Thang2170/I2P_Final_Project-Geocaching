@@ -91,16 +91,23 @@ def game_dict(hunt, user):
     """What the Hunts page and the map need to know about the race."""
     game = get_game(hunt.id)
     if game is None:
-        return {"state": OPEN, "treasure": None, "winner": None, "can_start": False}
-    state = game_state(game.started_at, game.winner_id)
+        return game_dict_from(hunt, user, None, None, None, [])
     treasure = db.session.get(Treasure, game.treasure_id)
     winner = db.session.get(User, game.winner_id) if game.winner_id else None
+    return game_dict_from(hunt, user, game, treasure, winner.username if winner else None, member_ids(hunt.id))
+
+
+def game_dict_from(hunt, user, game, treasure, winner_name, ids):
+    """game_dict from things already loaded (the Hunts list loads them for every hunt at once)."""
+    if game is None:
+        return {"state": OPEN, "treasure": None, "winner": None, "can_start": False}
+    state = game_state(game.started_at, game.winner_id)
     can_start = user is not None and start_problem(
-        user.id, hunt.created_by, _is_playing(user, hunt, member_ids(hunt.id)), state) is None
+        user.id, hunt.created_by, _is_playing(user, hunt, ids), state) is None
     return {
         "state": state,
         "treasure": {"id": treasure.id, "name": treasure.name, "lat": treasure.lat, "lon": treasure.lon},
-        "winner": winner.username if winner else None,
+        "winner": winner_name,
         "can_start": can_start,
     }
 

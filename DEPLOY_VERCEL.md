@@ -34,6 +34,9 @@ On your laptop nothing changes: without these settings the app still uses `insta
 1. Go to **neon.tech** and sign up (free plan).
 2. **Create project** → name `stepquest`, Postgres version: the default,
    **Region: AWS Asia Pacific (Singapore)** (the closest to Taiwan, so pages load faster).
+   The app runs in Singapore too: `vercel.json` says `"regions": ["sin1"]`. Keep the two together.
+   Vercel's default is Washington D.C., and then every database question crosses the Pacific twice
+   (about 0.2 s each, and a page asks several).
 3. On the project dashboard press **Connect**. Keep **Connection pooling ON** (Vercel opens many short
    connections; the pooler handles that). Copy the connection string. It looks like:
    ```

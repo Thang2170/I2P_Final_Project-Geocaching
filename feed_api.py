@@ -16,8 +16,8 @@ from feed_rules import (FEED_PAGE_SIZE, MAX_COMMENTS_SHOWN, avatar, like_summary
 from friends import parse_feed_filter
 from friends_api import friend_ids_of
 from journey_log import format_duration, format_pace
-from models import (CommentReply, Notification, Post, PostComment, PostLike, PostShare, add_missing_hunt_posts,
-                    db)
+from models import (CommentReply, Journey, Notification, Post, PostComment, PostLike, PostShare, Treasure, User,
+                    add_missing_hunt_posts, db)
 from notify_api import notify
 from notify_rules import COMMENT, LIKE, REPLY, SHARE
 from rate_limit import slow_down_message, wait_left
@@ -38,9 +38,9 @@ def _add_missing_hunt_posts():
         db.session.rollback()
 
 
-def _hunt_dict(journey):
+def _hunt_dict(journey, treasure_name):
     return {
-        "treasure": journey.treasure.name,
+        "treasure": treasure_name,
         "distance_km": round(journey.distance_m / 1000, 2),
         "time": format_duration(journey.duration_s),
         "pace": format_pace(journey.distance_m, journey.duration_s),
@@ -49,40 +49,102 @@ def _hunt_dict(journey):
     }
 
 
-def _reply_dict(reply, me):
+class _Loaded:
+    """Everything the feed shows about some posts, loaded in a few queries for all of them together.
+
+    Asking once per post (its comments, then its likes, then its author...) took about 14 database
+    trips per post: fine on a laptop, slow on Neon, where every trip crosses the network.
+    """
+
+    def __init__(self, posts):
+        ids = [p.id for p in posts]
+        self.share_links = {link.post_id: link for link in self._rows(PostShare, PostShare.post_id, ids)}
+        original_ids = [link.original_id for link in self.share_links.values() if link.original_id]
+        self.posts = {p.id: p for p in posts}
+        self.posts.update({p.id: p for p in self._rows(Post, Post.id, original_ids)})
+        self.comments = self._group(self._rows(PostComment, PostComment.post_id, ids, PostComment.id), "post_id")
+        comment_ids = [c.id for rows in self.comments.values() for c in rows]
+        self.replies = self._group(self._rows(CommentReply, CommentReply.comment_id, comment_ids, CommentReply.id),
+                                   "comment_id")
+        self.likes = self._group(self._rows(PostLike, PostLike.post_id, ids, PostLike.id.desc()), "post_id")
+        self.share_counts = dict(db.session.execute(
+            db.select(PostShare.original_id, db.func.count()).where(PostShare.original_id.in_(ids))
+            .group_by(PostShare.original_id)).all()) if ids else {}
+        journey_ids = [p.journey_id for p in self.posts.values() if p.journey_id]
+        self.journeys = {j.id: (j, name) for j, name in db.session.execute(
+            db.select(Journey, Treasure.name).join(Treasure, Treasure.id == Journey.treasure_id)
+            .where(Journey.id.in_(journey_ids))).all()} if journey_ids else {}
+        user_ids = {p.user_id for p in self.posts.values()}
+        for group in (self.comments, self.replies, self.likes):
+            user_ids |= {row.user_id for rows in group.values() for row in rows}
+        self.names = dict(db.session.execute(db.select(User.id, User.username).where(User.id.in_(user_ids))).all()) \
+            if user_ids else {}
+
+    @staticmethod
+    def _rows(model, column, values, order=None):
+        if not values:
+            return []
+        query = db.select(model).where(column.in_(values))
+        return db.session.execute(query.order_by(order) if order is not None else query).scalars().all()
+
+    @staticmethod
+    def _group(rows, key):
+        grouped = {}
+        for row in rows:
+            grouped.setdefault(getattr(row, key), []).append(row)
+        return grouped
+
+    def hunt(self, post):
+        if not post.journey_id or post.journey_id not in self.journeys:
+            return None
+        return _hunt_dict(*self.journeys[post.journey_id])
+
+
+def _reply_dict(reply, me, names):
+    name = names[reply.user_id]
     return {
         "id": reply.id,
-        "author": reply.user.username,
-        "avatar": avatar(reply.user.username),
+        "author": name,
+        "avatar": avatar(name),
         "author_badge": has_badge(reply.user_id),  # A: Explorer badge from the shop
         "text": reply.text,
         "ago": time_ago(reply.created_at),
         "mine": reply.user_id == me.id,
-        "reply_start": reply_start(reply.user.username),  # tapping Reply on a reply starts "@name "
+        "reply_start": reply_start(name),  # tapping Reply on a reply starts "@name "
     }
 
 
-def _comment_dict(comment, me):
-    replies = db.session.execute(db.select(CommentReply).where(CommentReply.comment_id == comment.id)
-                                 .order_by(CommentReply.id)).scalars().all()
+def _comment_dict(comment, me, loaded=None):
+    if loaded is None:  # one comment on its own (just written)
+        loaded = _Loaded([])
+        loaded.replies = {comment.id: []}
+        loaded.names = {comment.user_id: comment.user.username}
+    name = loaded.names[comment.user_id]
     return {
         "id": comment.id,
-        "author": comment.user.username,
-        "avatar": avatar(comment.user.username),
+        "author": name,
+        "avatar": avatar(name),
         "author_badge": has_badge(comment.user_id),  # A: Explorer badge from the shop
         "text": comment.text,
         "ago": time_ago(comment.created_at),
         "mine": comment.user_id == me.id,
-        "replies": [_reply_dict(r, me) for r in replies],  # B: shown indented under the comment
+        # B: shown indented under the comment
+        "replies": [_reply_dict(r, me, loaded.names) for r in loaded.replies.get(comment.id, [])],
     }
+
+
+def _likes_summary(likes, me, names):
+    liked_by_me = any(like.user_id == me.id for like in likes)
+    others = [names[like.user_id] for like in likes if like.user_id != me.id]
+    return {"likes": len(likes), "liked_by_me": liked_by_me, "like_summary": like_summary(others, liked_by_me)}
 
 
 def _likes_of(post_id, me):
     likes = db.session.execute(db.select(PostLike).where(PostLike.post_id == post_id)
                                .order_by(PostLike.id.desc())).scalars().all()
-    liked_by_me = any(like.user_id == me.id for like in likes)
-    others = [like.user.username for like in likes if like.user_id != me.id]
-    return {"likes": len(likes), "liked_by_me": liked_by_me, "like_summary": like_summary(others, liked_by_me)}
+    ids = {like.user_id for like in likes}
+    names = dict(db.session.execute(db.select(User.id, User.username).where(User.id.in_(ids))).all()) if ids else {}
+    return _likes_summary(likes, me, names)
 
 
 def _share_link(post_id):
@@ -90,46 +152,48 @@ def _share_link(post_id):
     return db.session.execute(db.select(PostShare).where(PostShare.post_id == post_id)).scalar_one_or_none()
 
 
-def _original_dict(post):
+def _original_dict(post, loaded):
     """The shared post, boxed inside the share. None when it was deleted."""
     if post is None:
         return None
+    name = loaded.names[post.user_id]
     return {
         "id": post.id,
-        "author": post.user.username,
-        "avatar": avatar(post.user.username),
+        "author": name,
+        "avatar": avatar(name),
         "author_badge": has_badge(post.user_id),  # A: Explorer badge from the shop
         "ago": time_ago(post.created_at),
         "text": post.text,
-        "hunt": _hunt_dict(post.journey) if post.journey else None,
+        "hunt": loaded.hunt(post),
     }
 
 
-def _post_dict(post, me):
-    comments = db.session.execute(db.select(PostComment).where(PostComment.post_id == post.id)
-                                  .order_by(PostComment.id)).scalars().all()
+def _post_dict(post, me, loaded=None):
+    loaded = loaded or _Loaded([post])
+    comments = loaded.comments.get(post.id, [])
+    name = loaded.names[post.user_id]
     data = {
         "id": post.id,
-        "author": post.user.username,
-        "avatar": avatar(post.user.username),
+        "author": name,
+        "avatar": avatar(name),
         "author_badge": has_badge(post.user_id),  # A: Explorer badge from the shop
         "mine": post.user_id == me.id,
         "ago": time_ago(post.created_at),
         "when": post.created_at.isoformat(),
         "text": post.text,
-        "hunt": _hunt_dict(post.journey) if post.journey else None,
+        "hunt": loaded.hunt(post),
         # Hunt posts are part of the record, so only a player's own written posts can be deleted.
         "can_delete": post.user_id == me.id and post.journey_id is None,
         "comment_count": len(comments),
-        "comments": [_comment_dict(c, me) for c in comments[-MAX_COMMENTS_SHOWN:]],
+        "comments": [_comment_dict(c, me, loaded) for c in comments[-MAX_COMMENTS_SHOWN:]],
     }
-    data.update(_likes_of(post.id, me))
+    data.update(_likes_summary(loaded.likes.get(post.id, []), me, loaded.names))
     # B: shares. A share boxes the original inside it ("shared" is None once that was deleted).
-    link = _share_link(post.id)
+    link = loaded.share_links.get(post.id)
     data["is_share"] = link is not None
-    data["shared"] = _original_dict(_find_post(link.original_id)) if link and link.original_id else None
-    data["share_count"] = db.session.execute(db.select(db.func.count()).select_from(PostShare).where(
-        PostShare.original_id == post.id)).scalar_one()
+    data["shared"] = (_original_dict(loaded.posts.get(link.original_id), loaded)
+                      if link and link.original_id else None)
+    data["share_count"] = loaded.share_counts.get(post.id, 0)
     return data
 
 
@@ -175,10 +239,11 @@ def feed():
     posts = db.session.execute(query).scalars().all()
     more = len(posts) > FEED_PAGE_SIZE
     posts = posts[:FEED_PAGE_SIZE]
+    loaded = _Loaded(posts)
     return jsonify(
         me={"username": me.username, "avatar": avatar(me.username)},
         only=only,
-        posts=[_post_dict(p, me) for p in posts],
+        posts=[_post_dict(p, me, loaded) for p in posts],
         next_offset=offset + FEED_PAGE_SIZE if more else None)
 
 
@@ -362,7 +427,7 @@ def add_reply(comment_id):
     db.session.add(reply)
     notify(comment.user_id, REPLY, actor_id=me.id, post_id=comment.post_id)
     db.session.commit()
-    return jsonify(_reply_dict(reply, me)), 201
+    return jsonify(_reply_dict(reply, me, {reply.user_id: me.username})), 201
 
 
 @feed_api.route("/api/replies/<int:reply_id>", methods=["DELETE"])

@@ -18,22 +18,40 @@ from replay import clock
 ghost_api = Blueprint("ghost_api", __name__)
 
 
-def _runs(treasure, winner_id=None):
-    """Every won race to this treasure as (winner name, seconds, path)."""
+def _all_runs(treasures, winner_id=None):
+    """Every won race to these treasures, as {treasure id: [(winner name, seconds, path), ...]}.
+
+    Two queries for all treasures together (the races, then their points), not two per race.
+    """
+    places = {t.id: (t.lat, t.lon) for t in treasures}
+    if not places:
+        return {}
     query = (db.select(HuntGame, User.username).join(User, User.id == HuntGame.winner_id)
-             .where(HuntGame.treasure_id == treasure.id, HuntGame.started_at.is_not(None)))
+             .where(HuntGame.treasure_id.in_(places), HuntGame.started_at.is_not(None)))
     if winner_id is not None:
         query = query.where(HuntGame.winner_id == winner_id)
-    runs = []
-    for game, name in db.session.execute(query).all():
-        points = db.session.execute(db.select(RacePoint.at, RacePoint.lat, RacePoint.lon).where(
-            RacePoint.hunt_id == game.hunt_id, RacePoint.user_id == game.winner_id)).all()
-        end = game.finished_at or max((p[0] for p in points), default=None)
-        if not points or end is None or end <= game.started_at:
+    games = db.session.execute(query).all()
+    points = {}
+    hunt_ids = [game.hunt_id for game, _ in games]
+    if hunt_ids:
+        for hunt_id, user_id, at, lat, lon in db.session.execute(
+                db.select(RacePoint.hunt_id, RacePoint.user_id, RacePoint.at, RacePoint.lat, RacePoint.lon)
+                .where(RacePoint.hunt_id.in_(hunt_ids))).all():
+            points.setdefault((hunt_id, user_id), []).append((at, lat, lon))
+    runs = {}
+    for game, name in games:
+        mine = points.get((game.hunt_id, game.winner_id), [])
+        end = game.finished_at or max((p[0] for p in mine), default=None)
+        if not mine or end is None or end <= game.started_at:
             continue
-        path = ghost_path(game.started_at, end, [tuple(p) for p in points], (treasure.lat, treasure.lon))
-        runs.append((name, path[-1][0], path))
+        path = ghost_path(game.started_at, end, mine, places[game.treasure_id])
+        runs.setdefault(game.treasure_id, []).append((name, path[-1][0], path))
     return runs
+
+
+def _runs(treasure, winner_id=None):
+    """Every won race to this treasure as (winner name, seconds, path)."""
+    return _all_runs([treasure], winner_id).get(treasure.id, [])
 
 
 def _ghost(treasure_id, me, who):
@@ -61,8 +79,10 @@ def list_ghosts():
     if me is None:
         return jsonify(error="Log in first"), 401
     ghosts = []
-    for treasure in db.session.execute(db.select(Treasure).order_by(Treasure.name)).scalars():
-        runs = _runs(treasure)
+    treasures = db.session.execute(db.select(Treasure).order_by(Treasure.name)).scalars().all()
+    all_runs = _all_runs(treasures)
+    for treasure in treasures:
+        runs = all_runs.get(treasure.id, [])
         best = fastest(runs)
         if best is None:
             continue

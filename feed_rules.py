@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 MAX_POST_CHARS = 500
 MAX_COMMENT_CHARS = 300
 FEED_PAGE_SIZE = 20
+MAX_OFFSET = 100_000  # far past any real feed (and inside what the database accepts)
 MAX_COMMENTS_SHOWN = 50
 
 # How many avatar colours app.css has (.avatar--0 to .avatar--5).
@@ -63,6 +64,8 @@ def parse_offset(value):
         raise ValueError("offset must be a whole number") from None
     if offset < 0:
         raise ValueError("offset must be 0 or more")
+    if offset > MAX_OFFSET:
+        raise ValueError("offset is too big")
     return offset
 
 
