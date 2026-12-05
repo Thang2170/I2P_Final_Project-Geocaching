@@ -37,14 +37,19 @@
           <li><a href="{{ href }}" class="{{ 'is-active' if active == key }}">{{ label }}</a></li>
           {% endfor %}
         </ul>
+        {# B: each group in its own box, so wide screens can show them side by side (no scrolling) #}
+        <div class="menu__columns">
         {% for group, items in menu_groups %}
-        <p class="menu__group">{{ group }}</p>
-        <ul>
-          {% for href, key, label in items %}
-          <li><a href="{{ href }}" class="{{ 'is-active' if active == key }}">{{ label }}</a></li>
-          {% endfor %}
-        </ul>
+        <div class="menu__section">
+          <p class="menu__group">{{ group }}</p>
+          <ul>
+            {% for href, key, label in items %}
+            <li><a href="{{ href }}" class="{{ 'is-active' if active == key }}">{{ label }}</a></li>
+            {% endfor %}
+          </ul>
+        </div>
         {% endfor %}
+        </div>
       </div>
     </div>
   </nav>

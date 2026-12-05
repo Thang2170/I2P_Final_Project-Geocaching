@@ -91,7 +91,7 @@
           // B: Python marks the ones you were already paid for (found_by_me); they show a tick.
           if (t.found_by_me) foundIds.add(t.id);
           infoById.set(t.id, { verified: t.verified, collectible: t.collectible, collected: t.collected_by_me,
-                               appears: t.appears, notFound: t.not_found });  // B
+                               appears: t.appears, notFound: t.not_found, play: t.play || [] });  // B
           valueById.set(t.id, t.value);  // B: what a find pays now
           if (t.id !== treasure.id) addTreasurePin(t, t.found_by_me ? "found" : "treasure");
           else addPinMarks(huntMarker, t);  // the first pin was drawn before the list arrived
@@ -156,6 +156,17 @@
       collectibleLine.textContent = info.collected
         ? "You collected this treasure's trophy"
         : "Has a collectible: find the QR code at the spot and scan it (Collection > Scan)";
+      // B: team treasure, box treasure, travelers waiting here. Python writes the words (play_notes.py).
+      const playList = document.getElementById("boardPlay");
+      playList.replaceChildren(...(info.play || []).map(note => {
+        const item = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = note.href;
+        link.textContent = note.text;
+        item.append(link);
+        return item;
+      }));
+      playList.hidden = !(info.play || []).length;
       showBoardReports(t.id);  // B: rain / night line, "maybe missing" line (not_found.js)
       boardKm.textContent = "–";
       boardMin.textContent = "–";
