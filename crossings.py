@@ -18,6 +18,7 @@ from location import haversine_m
 # server first, then public mirrors that serve the same OpenStreetMap data.
 OVERPASS_URLS = [
     "https://overpass-api.de/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",  # B: free, run by Private.coffee (Austria)
     "https://overpass.kumi.systems/api/interpreter",
     "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
 ]
@@ -68,11 +69,11 @@ def bounding_box(path):
     return (min(lats) - MARGIN_DEG, min(lons) - MARGIN_DEG, max(lats) + MARGIN_DEG, max(lons) + MARGIN_DEG)
 
 
-def overpass_query(box):
+def overpass_query(box, wait_s=OVERPASS_TIMEOUT_S):
     """The question we ask Overpass: every crossing point inside the box, as JSON."""
     south, west, north, east = box
     area = f"{south:.6f},{west:.6f},{north:.6f},{east:.6f}"
-    return (f'[out:json][timeout:{OVERPASS_TIMEOUT_S}];'
+    return (f'[out:json][timeout:{wait_s}];'
             f'(node["highway"="crossing"]({area});node["railway"="crossing"]({area}););out;')
 
 
@@ -85,12 +86,20 @@ def kind_of(tags):
 
 def fetch_crossings(path):
     """Every crossing near the path, as [{"id", "lat", "lon", "kind"}]. Raises CrossingError."""
-    query = overpass_query(bounding_box(path))
+    return fetch_box(bounding_box(path))
+
+
+def fetch_box(box, wait_s=OVERPASS_TIMEOUT_S):
+    """Every crossing inside box (south, west, north, east). Raises CrossingError.
+
+    B: wait_s is how long Overpass may work on it; save_crossings.py gives a bigger area more time.
+    """
+    query = overpass_query(box, wait_s)
     problem = "no Overpass server answered"
     for url in OVERPASS_URLS:  # first one that answers wins
         try:
             response = requests.post(url, data={"data": query}, headers=HEADERS,
-                                     timeout=OVERPASS_TIMEOUT_S + 5)
+                                     timeout=wait_s + 5)
         except requests.RequestException as err:
             problem = f"Could not reach OpenStreetMap ({err.__class__.__name__})"
             continue

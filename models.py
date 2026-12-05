@@ -952,3 +952,33 @@ class Prize(db.Model):
     won_by = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
     won_at = db.Column(db.DateTime, nullable=True)
     created_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
+
+
+class CrossingArea(db.Model):
+    """B: an area whose street crossings were downloaded from OpenStreetMap and kept (crossing_store.py).
+
+    A route inside it uses the kept crossings instead of asking the busy Overpass servers again.
+    """
+
+    __tablename__ = "crossing_areas"
+    id = db.Column(db.Integer, primary_key=True)
+    south = db.Column(db.Float, nullable=False)
+    west = db.Column(db.Float, nullable=False)
+    north = db.Column(db.Float, nullable=False)
+    east = db.Column(db.Float, nullable=False)
+    saved_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
+
+
+class StoredCrossing(db.Model):
+    """B: one street crossing kept from OpenStreetMap (crossing_store.py).
+
+    osm_id is OpenStreetMap's node id, kept as text: those ids are bigger than a database integer.
+    """
+
+    __tablename__ = "stored_crossings"
+    id = db.Column(db.Integer, primary_key=True)
+    osm_id = db.Column(db.String(20), nullable=False, unique=True)
+    lat = db.Column(db.Float, nullable=False, index=True)
+    lon = db.Column(db.Float, nullable=False)
+    kind = db.Column(db.String(40), nullable=False)
+    saved_at = db.Column(db.DateTime, default=_utcnow, nullable=False)

@@ -44,9 +44,17 @@
           words.textContent = data.warning;
           const again = document.createElement("button");
           again.type = "button";
-          again.textContent = "Try again";
-          again.addEventListener("click", () => { again.disabled = true; loadCrossings(path); });
+          again.addEventListener("click", () => { again.disabled = true; again.textContent = "Trying…"; loadCrossings(path); });
           crossingInfo.append(icon, words, again);
+          // B: Python says when it may ask OpenStreetMap again (a few seconds): count down to it
+          let wait = Math.max(0, Number(data.retry_in_s) || 0);
+          const tick = () => {
+            if (!again.isConnected) return;
+            again.disabled = wait > 0;
+            again.textContent = wait > 0 ? `Try again in ${wait} s` : "Try again";
+            if (wait-- > 0) setTimeout(tick, 1000);
+          };
+          tick();
         } else {
           crossingInfo.textContent = data.warning
             || (n ? `${n} street crossing${n === 1 ? "" : "s"} on this route: we'll warn you before each one.`
