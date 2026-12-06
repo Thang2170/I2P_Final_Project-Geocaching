@@ -117,8 +117,12 @@
     const scrim = document.getElementById("moreScrim");
     const buttons = [document.getElementById("moreButton"), document.getElementById("moreButtonBottom")];
     if (!panel) return;
+    const home = panel.parentElement;  // .more, in the top bar
     let opener = null;
     function setOpen(open, button) {
+      // B: on phones the top bar's nav is hidden (display: none) and sits under the scrim, so the
+      // bottom More opens the panel from <body>; the top More puts it back under its button.
+      if (open) (button && button.id === "moreButtonBottom" ? document.body : home).append(panel);
       panel.hidden = !open;
       scrim.hidden = !open;
       buttons.forEach(b => b.setAttribute("aria-expanded", String(open && b === button)));

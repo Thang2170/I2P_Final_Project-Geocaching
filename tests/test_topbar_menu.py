@@ -81,6 +81,15 @@ class NavigationTest(unittest.TestCase):
         self.assertIn(".bottom-nav {\n    position: fixed;", css)
         self.assertIn("env(safe-area-inset-bottom)", css)
 
+    def test_bottom_more_opens_the_panel_outside_the_top_bar(self):
+        # B: on phones the top bar's nav is display: none (and under the scrim), so a panel left
+        # inside it never shows: the bottom More moves it to <body>, the top More moves it back
+        css = self.client.get("/static/css/design.css").get_data(as_text=True)
+        self.assertIn(".topbar .nav, .topbar .hide-btn__label { display: none; }", css)
+        html = self.page("/hunts")
+        self.assertIn('const home = panel.parentElement;', html)
+        self.assertIn('if (open) (button && button.id === "moreButtonBottom" ? document.body : home).append(panel);', html)
+
 
 if __name__ == "__main__":
     unittest.main()
