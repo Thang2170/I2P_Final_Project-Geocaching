@@ -11,19 +11,41 @@
   The answer also says heading_source, course, moved (true: the page should remember this spot
   as the next from_lat/from_lon), paused and crossing (a street crossing just ahead), and
   crossings_known (false: the page should ask /api/crossings for this area once).
-- GET /api/guide/next?lat=..&lon=..&skip=1,2              the nearest treasure you can still find
+  heart: your heart rate from the band (heart_challenge.py), or null without one.
+- GET /api/guide/next?lat=..&lon=..&skip=1,2              the next treasure you can still find:
+  the nearest, or a longer walk when the band says your heart rate is easy
+- POST /api/guide/heart-bonus/<treasure_id>               after an eyes-free find: bonus coins for
+  your time in the 60-80% heart-rate zone since your last one (paid once per treasure)
 """
 
+from datetime import datetime, timedelta, timezone
+
+
 from flask import Blueprint, jsonify, redirect, render_template, request
+from sqlalchemy.exc import IntegrityError
 
 from auth_api import current_user
-from guide import BUZZ_HELP, bearing_deg, choose_heading, crossing_pause, guide, held_in_hand, nearest, walking_heading
+from guide import BUZZ_HELP, bearing_deg, by_distance, choose_heading, crossing_pause, guide, held_in_hand, walking_heading
+from heart_challenge import BONUS_WINDOW_S, bonus_words, effort, find_bonus, heart_now, next_words, pick
 from location import haversine_m
-from models import TeamLock, Treasure, db
+from models import CoinTransaction, HeartBonus, TeamLock, Treasure, db
 from play_input import parse_position
 from treasure_input import parse_number
 
 guide_api = Blueprint("guide_api", __name__)
+
+HEART_BONUS_REASON = "heart_bonus"
+
+
+def _now():
+    return datetime.now(timezone.utc).replace(tzinfo=None)   # naive UTC, like the readings
+
+
+def _heart(user_id, since=None):
+    """(band readings, max heart rate, now). Looks back far enough for the too-hard warnings."""
+    from zone_api import WARN_LOOKBACK_S, hr_max_of, readings_between
+    now = _now()
+    return readings_between(user_id, since or now - timedelta(seconds=WARN_LOOKBACK_S), now), hr_max_of(user_id), now
 
 
 @guide_api.route("/eyes-free")
@@ -84,7 +106,8 @@ def guide_api_view(treasure_id):
     answer = crossing_pause(answer, warning_for(lat, lon, crossings))
     from band_api import remember_for_band   # the band on your wrist plays the same buzz
     band = remember_for_band(me.id, answer)
-    return jsonify(answer | {"band": band, "treasure": treasure.name, "heading_source": source,
+    heart = heart_now(*_heart(me.id))
+    return jsonify(answer | {"band": band, "heart": heart, "treasure": treasure.name, "heading_source": source,
                              "course": walked if walked is not None else course,
                              "moved": walked is not None, "crossings_known": known})
 
@@ -113,8 +136,40 @@ def guide_next():
     team = set(db.session.execute(db.select(TeamLock.treasure_id)).scalars())
     open_ones = [t for t in treasures
                  if t.id not in hidden and t.id not in found and t.id not in team and t.created_by != me.id]
-    best = nearest(open_ones, (lat, lon), skip)
+    how = effort(*_heart(me.id))   # phase 3: your heart rate sets how far
+    best = pick(by_distance(open_ones, (lat, lon), skip), how)
     if best is None:
         return jsonify(error="No treasures left to find nearby. You found them all!"), 404
     t, distance = best
-    return jsonify(id=t.id, name=t.name, lat=t.lat, lon=t.lon, distance_m=round(distance))
+    return jsonify(id=t.id, name=t.name, lat=t.lat, lon=t.lon, distance_m=round(distance),
+                   effort=how, words=next_words(how))
+
+
+@guide_api.route("/api/guide/heart-bonus/<int:treasure_id>", methods=["POST"])
+def heart_bonus(treasure_id):
+    """Bonus coins for a steady heart, after an eyes-free find. Only for a treasure you were paid
+    for finding, once each; the time counted starts at your last heart bonus (at most 30 min back)."""
+    me = current_user()
+    if me is None:
+        return jsonify(error="Log in first"), 401
+    from coin_api import found_treasure_ids
+    if treasure_id not in found_treasure_ids(me.id):
+        return jsonify(error="Find this treasure first."), 404
+    if db.session.get(HeartBonus, (me.id, treasure_id)):
+        return jsonify(coins=0, seconds=0, words=None, already=True)
+    last = db.session.execute(db.select(db.func.max(HeartBonus.created_at))
+                              .where(HeartBonus.user_id == me.id)).scalar()
+    since = _now() - timedelta(seconds=BONUS_WINDOW_S)
+    if last is not None:
+        since = max(since, last.astimezone(timezone.utc).replace(tzinfo=None) if last.tzinfo else last)
+    readings, hr_max, now = _heart(me.id, since)
+    seconds, coins = find_bonus(readings, hr_max)
+    db.session.add(HeartBonus(user_id=me.id, treasure_id=treasure_id, seconds=seconds, coins=coins, created_at=now))
+    if coins:
+        db.session.add(CoinTransaction(user_id=me.id, amount=coins, reason=HEART_BONUS_REASON))
+    try:
+        db.session.commit()
+    except IntegrityError:   # a double tap got there first
+        db.session.rollback()
+        return jsonify(coins=0, seconds=0, words=None, already=True)
+    return jsonify(coins=coins, seconds=seconds, words=bonus_words(seconds, coins), already=False)

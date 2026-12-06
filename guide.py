@@ -166,17 +166,17 @@ def crossing_pause(answer, warning):
                               "Stop and look up. I will guide you again on the other side."}
 
 
-def nearest(treasures, here, skip=()):
-    """The closest treasure to here (lat, lon) that is not in skip, as (treasure, metres), or None.
+def by_distance(treasures, here, skip=()):
+    """[(treasure, metres)], nearest first, leaving out the ids in skip.
 
     treasures: anything with id, lat and lon.
     """
     skip = set(skip)
-    best = None
-    for t in treasures:
-        if t.id in skip:
-            continue
-        d = haversine_m(here[0], here[1], t.lat, t.lon)
-        if best is None or d < best[1]:
-            best = (t, d)
-    return best
+    found = [(t, haversine_m(here[0], here[1], t.lat, t.lon)) for t in treasures if t.id not in skip]
+    return sorted(found, key=lambda pair: (pair[1], pair[0].id))
+
+
+def nearest(treasures, here, skip=()):
+    """The closest treasure to here (lat, lon) that is not in skip, as (treasure, metres), or None."""
+    options = by_distance(treasures, here, skip)
+    return options[0] if options else None
