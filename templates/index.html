@@ -19,6 +19,13 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
   {# B: the 8-bit look for the five-place navigation, like on every other page (static/css/design.css) #}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/design.css') }}">
+  {# B: the same app icon, manifest and install button as every other page (_head.html, pwa_api.py) #}
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='icons/icon-192.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon-192.png') }}">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="StepQuest">
+  <script src="{{ url_for('static', filename='js/install.js') }}" defer></script>
   {% include "_speed_insights.html" %}{# A: page-speed numbers on Vercel #}
 </head>
 

@@ -178,6 +178,7 @@ html { scroll-padding-top: calc(var(--topbar-h) + 8px); }
   font-size: 12px;
   line-height: 1.5;
   text-align: center;
+  text-wrap: balance;  /* a two-line label splits evenly, not with one word left alone */
   text-decoration: none;
   cursor: pointer;
   transition: transform .08s steps(2), background-color .1s steps(2);

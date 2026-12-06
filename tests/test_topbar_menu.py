@@ -81,6 +81,20 @@ class NavigationTest(unittest.TestCase):
         self.assertIn(".bottom-nav {\n    position: fixed;", css)
         self.assertIn("env(safe-area-inset-bottom)", css)
 
+    def test_phones_get_one_hide_button_not_two(self):
+        # B: below 1024px the floating button (or the map's own control) is the Hide button,
+        # so the top bar's "+" goes; both shown made two gold buttons doing the same thing
+        css = self.client.get("/static/css/design.css").get_data(as_text=True).replace("\r\n", "\n")
+        phone = css.split("@media (max-width: 1023px) {", 1)[1].split("\n}", 1)[0]
+        self.assertIn(".topbar .hide-btn { display: none; }", phone)
+
+    def test_bottom_bar_labels_stay_on_one_line(self):
+        # B: "My Quest" wrapped to two lines while the other four took one
+        css = self.client.get("/static/css/design.css").get_data(as_text=True).replace("\r\n", "\n")
+        item = css.split(".bottom-nav .nav__item {", 1)[1].split("}", 1)[0]
+        self.assertIn("white-space: nowrap;", item)
+        self.assertIn("@media (max-width: 1023px) {\n  .fab { display: inline-flex; }", css)
+
     def test_bottom_more_opens_the_panel_outside_the_top_bar(self):
         # B: on phones the top bar's nav is display: none (and under the scrim), so a panel left
         # inside it never shows: the bottom More moves it to <body>, the top More moves it back

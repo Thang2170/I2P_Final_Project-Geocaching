@@ -116,6 +116,21 @@ class TestManifestAndPages(unittest.TestCase):
         self.assertIn("js/install.js", html)
         self.assertIn("data-install hidden", html)
 
+    def test_every_page_has_the_icon_and_manifest(self):
+        # B: /welcome had its own <head> without them: no tab icon, no install, and browsers then
+        # asked for a /favicon.ico that does not exist
+        from tests.test_page_ids import PAGES
+        self.client.post("/api/register", json={"username": "iconcheck", "password": "secret1"})
+        for path in PAGES:
+            response = self.client.get(path)
+            if response.status_code != 200:
+                continue
+            html = response.get_data(as_text=True)
+            with self.subTest(path=path):
+                self.assertIn('rel="manifest" href="/manifest.webmanifest"', html)
+                self.assertIn('rel="icon"', html)
+                self.assertIn("js/install.js", html)
+
 
 if __name__ == "__main__":
     unittest.main()
