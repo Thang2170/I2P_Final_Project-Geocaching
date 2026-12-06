@@ -242,5 +242,71 @@ class GuideTest(unittest.TestCase):
         self.assertIn("2.5 kilometres", guide.guide("Pond", 2500, 90, 90)["words"])
 
 
+class PocketPlayTest(unittest.TestCase):
+    """B: guide.py's pocket play: heading from walking, crossing pauses, the nearest treasure."""
+
+    def test_flat_phone_is_in_the_hand_standing_phone_in_a_pocket(self):
+        self.assertTrue(guide.held_in_hand(20, -10))      # tilted towards you, reading it
+        self.assertFalse(guide.held_in_hand(85, 5))       # standing up: in a trouser pocket
+        self.assertFalse(guide.held_in_hand(-80, 0))      # upside down in a pocket
+        self.assertFalse(guide.held_in_hand(10, 80))      # on its side
+        self.assertIsNone(guide.held_in_hand(None, 0))    # a laptop: no tilt sensor
+
+    def test_walking_heading_needs_a_few_metres(self):
+        start = (24.7940, 120.9950)
+        self.assertIsNone(guide.walking_heading(None, start))
+        self.assertIsNone(guide.walking_heading(start, (24.79403, 120.9950)))  # 3 m: GPS wobble
+        north = guide.walking_heading(start, (24.7941, 120.9950))              # 11 m north
+        self.assertAlmostEqual(north, 0, delta=1)
+        east = guide.walking_heading(start, (24.7940, 120.9951))               # 10 m east
+        self.assertAlmostEqual(east, 90, delta=1)
+
+    def test_choose_heading(self):
+        # in the hand, or the phone can't tell: the compass, as before pocket play
+        self.assertEqual(guide.choose_heading(45, True, 180, None), (45, guide.FROM_COMPASS))
+        self.assertEqual(guide.choose_heading(45, None, 180, None), (45, guide.FROM_COMPASS))
+        # in a pocket the compass means nothing: the way you just walked
+        self.assertEqual(guide.choose_heading(45, False, 180, 90), (180, guide.FROM_WALKING))
+        # ...or the way you walked last time, while you stand still
+        self.assertEqual(guide.choose_heading(45, False, None, 90), (90, guide.FROM_WALKING))
+        # in a pocket and not walked yet: no heading
+        self.assertEqual(guide.choose_heading(45, False, None, None), (None, guide.NOT_YET))
+        self.assertEqual(guide.choose_heading(None, None, None, None), (None, guide.NO_COMPASS))
+
+    def test_pocket_before_walking_asks_you_to_walk(self):
+        answer = guide.guide("Pond", 120, 0, None, guide.NOT_YET)
+        self.assertIn("Walk a few steps", answer["words"])
+        self.assertIsNone(answer["direction"])
+
+    def test_crossing_pauses_the_guiding(self):
+        answer = guide.guide("Pond", 120, 0, 0)
+        warning = {"id": 7, "distance_m": 12, "kind": "zebra crossing", "text": "..."}
+        paused = guide.crossing_pause(answer, warning)
+        self.assertTrue(paused["paused"])
+        self.assertEqual(paused["crossing"], 7)
+        self.assertEqual(paused["buzz"], guide.CROSSING_BUZZ)
+        self.assertEqual(paused["direction"], "crossing")
+        self.assertIn("Zebra crossing in 12 metres. Stop and look up.", paused["words"])
+        self.assertNotIn(guide.CROSSING_BUZZ, guide.BUZZ.values())  # can't be mistaken for a turn
+        clear = guide.crossing_pause(answer, None)
+        self.assertFalse(clear["paused"])
+        self.assertEqual(clear["words"], answer["words"])
+
+    def test_finding_wins_over_a_crossing(self):
+        found = guide.guide("Pond", 5, 0, 0)
+        self.assertFalse(guide.crossing_pause(found, {"id": 7, "distance_m": 4, "kind": "crossing"})["paused"])
+
+    def test_nearest(self):
+        class Spot:
+            def __init__(self, id, lat):
+                self.id, self.lat, self.lon = id, lat, 120.9950
+        spots = [Spot(1, 24.7950), Spot(2, 24.7942), Spot(3, 24.7990)]
+        here = (24.7940, 120.9950)
+        self.assertEqual(guide.nearest(spots, here)[0].id, 2)
+        self.assertEqual(guide.nearest(spots, here, skip=[2])[0].id, 1)
+        self.assertIsNone(guide.nearest(spots, here, skip=[1, 2, 3]))
+        self.assertIsNone(guide.nearest([], here))
+
+
 if __name__ == "__main__":
     unittest.main()
