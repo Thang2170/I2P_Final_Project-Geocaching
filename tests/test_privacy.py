@@ -95,7 +95,7 @@ class ApiTest(unittest.TestCase):
     def test_delete_band_data_only_yours_and_only_band_data(self):
         res = self.client.post("/api/me/band-data/delete", json={"confirm": "DELETE"})
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.get_json()["deleted"], {"health_readings": 10, "safety_alerts": 1, "health_devices": 1})
+        self.assertEqual(res.get_json()["deleted"], {"health_readings": 10, "safety_alerts": 1, "band_buzzes": 0, "health_devices": 1})
         self.assertIn("Deleted 10 band readings, 1 paired band and 1 safety stop.", res.get_json()["message"])
         for model in (HealthReading, SafetyAlert, HealthDevice):
             self.assertEqual(self.count(model, self.ann), 0)

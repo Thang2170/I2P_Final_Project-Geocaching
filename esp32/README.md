@@ -18,6 +18,7 @@ the same file the PC tests check (`tests/test_health_math.py`), using simulated 
 | **MPU6050** module (GY-521) | Accelerometer for counting steps | BMI160 or LSM6DS3 are more accurate (need a different small driver) |
 | **3.7 V LiPo battery**, 500–1000 mAh + **TP4056 USB-C charger board** (with protection) | Power while walking | Or simply a small USB power bank |
 | Breadboard / perfboard, jumper wires, a strap or 3D-printed case | Wearing it | Keep the MAX30102 pressed lightly against the skin |
+| **Coin vibration motor** (3 V, 10 mm) + **2N2222** (or any small NPN) + **1 kΩ** resistor + **1N4148** diode | Pocket play: the band buzzes the way to the treasure | A few dollars together. The ESP32 pin can't power the motor directly |
 | Optional: **MAX30205** (skin temperature), **SSD1306 0.96" OLED** | Extra metric / a small screen | Not used by the code yet |
 
 **VO2max:** no cheap sensor measures it (that needs a lab breathing mask). StepQuest *estimates*
@@ -35,6 +36,22 @@ on the Health page for a better estimate.
 
 (Change `I2C_SDA` / `I2C_SCL` in `config.py` if you use other pins. On an ESP32-S3 pick any two free GPIOs.)
 
+### The vibration motor (pocket play)
+
+| From | To |
+|---|---|
+| GPIO 25 (`MOTOR_PIN`) | 1 kΩ resistor, then the transistor's **base** |
+| Transistor **emitter** | GND |
+| Motor + | 3V3 |
+| Motor − | Transistor **collector** |
+| Diode | Across the motor, stripe (cathode) on the motor + side: it eats the motor's kick when it stops |
+
+While the phone guides you in **Eyes-free mode**, the band asks StepQuest what to buzz about once a
+second and plays the same patterns as the phone: one short tap straight ahead, short taps right,
+long buzzes left, one very long buzz behind you, two very long buzzes at a street crossing. When
+nothing is being guided it asks every 3 seconds. The page says "Your band is buzzing too"
+when it hears from the band.
+
 ## Setting it up
 
 1. **Put MicroPython on the ESP32:** download the firmware for your board from micropython.org,
@@ -43,7 +60,7 @@ on the Health page for a better estimate.
 3. **Make `config.py`:** copy `config.example.py` to `config.py` and fill in your phone hotspot's
    Wi-Fi, the StepQuest address and the token. `config.py` is in `.gitignore`: never commit it.
 4. **Upload these files to the ESP32** (Thonny: *View > Files*, right-click > *Upload to /*):
-   `main.py`, `health_math.py`, `max30102.py`, `mpu6050.py`, `config.py`
+   `main.py`, `health_math.py`, `buzz_math.py`, `max30102.py`, `mpu6050.py`, `config.py`
 5. Reset the board. It starts measuring; with Wi-Fi it uploads every minute. Without Wi-Fi it keeps
    about 2 hours of readings and sends them when the hotspot is back.
 
@@ -55,6 +72,15 @@ python esp32/simulate_walk.py --server http://127.0.0.1:5000 --token YOUR_TOKEN
 
 It uploads a realistic 20-minute walk (warm-up, a hill, cool-down), so the Health page has data.
 
+To see the band's buzzes without a motor, start Eyes-free mode on the phone (or `/eyes-free?drag`
+on the PC) and run:
+
+```bash
+python esp32/simulate_buzz.py --server http://127.0.0.1:5000 --token YOUR_TOKEN
+```
+
+It asks like the band does and prints each buzz as it would play, for example `[DIRECTION] . . .` (short taps: turn right).
+
 ## The AI coach (free, local)
 
 The Health page's **Ask the AI coach** button uses **Ollama** on your PC (installed in `D:\Ollama`,
@@ -64,6 +90,7 @@ Settings: `OLLAMA_URL` (default `http://127.0.0.1:11434`) and `OLLAMA_MODEL` (de
 
 ## Honest status
 
+- The buzz player (`buzz_math.py`) is tested on the PC too; the motor wiring hasn't been tried yet.
 - The maths and both drivers are tested on the PC with simulated signals and a pretend I2C bus.
 - **It has not run on a real ESP32 yet** (no hardware tonight). Expect to tune `STEP_HIGH_G` /
   `STEP_LOW_G` (steps) and the LED current in `max30102.py` once it's on your wrist.

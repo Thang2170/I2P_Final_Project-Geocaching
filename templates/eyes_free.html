@@ -36,6 +36,7 @@
       <button type="button" id="pocket" class="btn btn--ghost" aria-pressed="false">Phone in pocket: off</button>
     </div>
     <p id="words" class="eyes-words" role="status" aria-live="assertive"></p>
+    <p id="band" class="muted" hidden>Your band is buzzing too.</p>
   </main>
 
   <script src="{{ url_for('static', filename='js/where.js') }}"></script>
@@ -131,6 +132,7 @@
         const data = await res.json();
         if (!res.ok) { speak(data.error || "Something went wrong."); return; }
         latest = data;
+        $("band").hidden = !data.band;   // the band asked the server lately (band_api.py)
         if (data.moved) { anchor = p; course = data.course; }
         if (!data.crossings_known && Date.now() - crossingsAskedAt > CROSSINGS_AGAIN_MS) askCrossings(p);
         const now = Date.now();
@@ -213,7 +215,7 @@
       clearInterval(askTimer);
       setTimeout(() => clearTimeout(beepTimer), latest && latest.found ? 3000 : 0);
       keepAwake(false);
-      $("start").hidden = false; $("stop").hidden = true;
+      $("start").hidden = false; $("stop").hidden = true; $("band").hidden = true;
       if (sayIt) speak("Stopped.");
     }
 
@@ -235,7 +237,10 @@
     }
 
     $("start").addEventListener("click", start);
-    $("stop").addEventListener("click", () => stop(true));
+    // the band goes quiet at once, instead of buzzing the last direction for a few seconds
+    const quietBand = () => navigator.sendBeacon("/api/guide/stop");
+    $("stop").addEventListener("click", () => { stop(true); quietBand(); });
+    window.addEventListener("pagehide", () => { if (guiding) quietBand(); });
     // the browser drops the screen lock when you switch away; take it again when you come back
     document.addEventListener("visibilitychange", () => { if (!document.hidden && guiding) keepAwake(true); });
     if (Where.pretend) {

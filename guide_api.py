@@ -82,7 +82,9 @@ def guide_api_view(treasure_id):
     from crossings import warning_for
     crossings, known = _known_crossings(here, (treasure.lat, treasure.lon))
     answer = crossing_pause(answer, warning_for(lat, lon, crossings))
-    return jsonify(answer | {"treasure": treasure.name, "heading_source": source,
+    from band_api import remember_for_band   # the band on your wrist plays the same buzz
+    band = remember_for_band(me.id, answer)
+    return jsonify(answer | {"band": band, "treasure": treasure.name, "heading_source": source,
                              "course": walked if walked is not None else course,
                              "moved": walked is not None, "crossings_known": known})
 
