@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#173F35">
+  <meta name="theme-color" content="#17332d">
   <meta name="description" content="Players hide treasures around the city. Walk to one, get within 20 m and the coins are yours.">
   <title>StepQuest</title>
 
@@ -17,8 +17,7 @@
   {# B: app.css for the shared top bar (Menu, bell), loaded first so this page's own styles.css wins #}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
-  {# B: the design system decides last, like on every other page (static/css/design.css) #}
-  <link rel="preload" href="{{ url_for('static', filename='vendor/fonts/InterVariable.woff2') }}" as="font" type="font/woff2" crossorigin>
+  {# B: the 8-bit look for the five-place navigation, like on every other page (static/css/design.css) #}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/design.css') }}">
   {% include "_speed_insights.html" %}{# A: page-speed numbers on Vercel #}
 </head>
