@@ -570,6 +570,21 @@ class CooldownDone(db.Model):
     created_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
 
 
+class HeartBonus(db.Model):
+    """Bonus coins for a steady heart on an eyes-free find, paid once per treasure (owner: B).
+
+    Rules: heart_challenge.py. The next one counts from created_at, so time is never paid twice.
+    """
+
+    __tablename__ = "heart_bonuses"
+
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), primary_key=True)
+    treasure_id = db.Column(db.Integer, db.ForeignKey("treasures.id"), primary_key=True)
+    seconds = db.Column(db.Integer, nullable=False)   # time in the bonus zone
+    coins = db.Column(db.Integer, nullable=False)     # may be 0
+    created_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
+
+
 class GoalChoice(db.Model):
     """The health goal a player picked: steps, active or rehab (owner: B). Rules: goals.py."""
 

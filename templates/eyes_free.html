@@ -19,6 +19,8 @@
       turn, and says where the treasure is every few steps. Safer than looking at a screen, and it works
       without seeing it at all.</p>
     <p class="play-meta">{{ buzz_help }}</p>
+    <p class="muted">Wearing your band? It buzzes too, and your heart rate sets the challenge: an easy pulse
+      gets a longer walk, a steady 60-80% earns bonus coins on every find, and too hard picks the nearest one.</p>
     <p id="pretendNote" class="play-pretend" hidden>Pretend mode: use the step and turn buttons. With "Phone in pocket"
       on, the turn buttons stop counting: the way you walk is the way you face.</p>
 
@@ -52,6 +54,7 @@
     let lastSpoken = 0, lastDirection = null, target = null, guiding = false;
     let anchor = null, course = null;          // where the walking direction was last worked out
     let auto = false, skip = [], crossingsAskedAt = 0, wakeLock = null;
+    let lastHeartWords = null;                 // phase 3: said once each time it changes
     const SAY_EVERY_MS = 15000, CROSSINGS_AGAIN_MS = 60000, NEXT_AFTER_MS = 4000;
 
     function beep(high) {
@@ -111,11 +114,21 @@
           body: JSON.stringify({ lat: p.lat, lon: p.lon, accuracy: p.accuracy })
         });
         const data = await res.json();
-        speak(res.ok ? `Found ${data.treasure}! Plus ${data.coins_earned} coins.` : data.error);
+        let said = res.ok ? `Found ${data.treasure}! Plus ${data.coins_earned} coins.` : data.error;
+        if (res.ok) { const bonus = await heartBonus(); if (bonus) said += " " + bonus; }
+        speak(said);
         if (!res.ok) skip.push(Number(target.id));  // say a locked box: go on to another one
       } catch (err) {
         speak("You are there, but the coins could not be claimed: no connection. Try again on the map.");
       }
+    }
+
+    // phase 3: coins for a steady heart on the way here (Python works out how many, once per treasure)
+    async function heartBonus() {
+      try {
+        const res = await fetch(`/api/guide/heart-bonus/${target.id}`, { method: "POST" });
+        return res.ok ? (await res.json()).words : null;
+      } catch (err) { return null; }
     }
 
     async function ask() {
@@ -136,11 +149,14 @@
         if (data.moved) { anchor = p; course = data.course; }
         if (!data.crossings_known && Date.now() - crossingsAskedAt > CROSSINGS_AGAIN_MS) askCrossings(p);
         const now = Date.now();
+        const heartWords = data.heart && data.heart.words;   // bonus zone, or too hard for too long
+        const newHeart = Boolean(heartWords) && heartWords !== lastHeartWords;
+        lastHeartWords = heartWords || null;
         if (data.found || data.direction !== lastDirection || now - lastSpoken > SAY_EVERY_MS) {
-          speak(data.words);
+          speak(newHeart && !data.found ? `${data.words} ${heartWords}` : data.words);
           lastSpoken = now;
           if (navigator.vibrate) navigator.vibrate(data.buzz);
-        }
+        } else if (newHeart) speak(heartWords);
         lastDirection = data.direction;
         if (data.found) {
           guiding = false;
@@ -153,7 +169,7 @@
       }
     }
 
-    // "Nearest treasure": Python picks the closest one you can still find
+    // "Nearest treasure": Python picks the next one you can still find (farther when your heart rate is easy)
     async function nextTarget() {
       const p = Where.current();
       if (!p) { speak("Looking for GPS…"); setTimeout(nextTarget, 2000); return; }
@@ -163,8 +179,8 @@
         const data = await res.json();
         if (!res.ok) { speak(data.error); stop(false); return; }
         aim(data);
-        speak(`Next: ${data.name}.`);
-        setTimeout(ask, 1500);  // let the name be heard before the first direction
+        speak(`${data.words ? data.words + " " : ""}Next: ${data.name}.`);   // words: why this one (your heart rate)
+        setTimeout(ask, data.words ? 4500 : 1500);  // let it be heard before the first direction
       } catch (err) {
         speak("No connection. Trying again…");
         setTimeout(nextTarget, 3000);
