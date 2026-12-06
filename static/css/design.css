@@ -152,7 +152,7 @@
 .bottom-nav { display: none; }
 @media (max-width: 1023px) {
   .topbar .nav, .topbar .hide-btn__label { display: none; }
-  .hide-btn { width: 40px; padding: 0; justify-content: center; }
+  .topbar .hide-btn { display: none; }  /* phones have the floating button, or the map's own, instead */
   .bottom-nav {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 2450;
     display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px;
