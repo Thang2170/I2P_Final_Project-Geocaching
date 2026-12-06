@@ -64,7 +64,7 @@
       <div id="feed" class="news-feed" aria-live="polite"></div>
       <p id="empty" class="panel muted" hidden>Nothing here yet. Write the first post, or finish a hunt on the map.</p>
       <p id="emptyFriends" class="panel muted" hidden>No posts from friends yet. Open a player's profile and tap "Add friend".</p>
-      <button id="more" type="button" class="btn btn--ghost" hidden>Load more</button>
+      <button id="loadMore" type="button" class="btn btn--ghost" hidden>Load more</button>
     </main>
 
     <!-- Right column: who is ahead -->
@@ -91,7 +91,7 @@
     const MAX_POST = 500;
     const message = document.getElementById("message");
     const feedBox = document.getElementById("feed");
-    const moreBtn = document.getElementById("more");
+    const moreBtn = document.getElementById("loadMore");
     let nextOffset = 0;
     let me = null;
     const singlePost = {{ post_id | default(None) | tojson }};  // B: /posts/<id> shows one post

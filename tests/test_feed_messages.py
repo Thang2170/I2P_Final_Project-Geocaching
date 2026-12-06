@@ -35,7 +35,7 @@ class TestPostMessages(unittest.TestCase):
         self.assertIn(".post__message", self.css)
 
     def test_load_more_can_really_be_hidden(self):
-        self.assertIn("#more[hidden] { display: none; }", self.css)
+        self.assertIn("#loadMore[hidden] { display: none; }", self.css)
 
 
 if __name__ == "__main__":

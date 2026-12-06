@@ -24,7 +24,7 @@ class TestFeedPage(unittest.TestCase):
                 self.assertIn(part, self.html)
 
     def test_has_a_composer_and_a_feed(self):
-        for element in ('id="composer"', 'id="postText"', 'id="postBtn"', 'id="feed"', 'id="more"'):
+        for element in ('id="composer"', 'id="postText"', 'id="postBtn"', 'id="feed"', 'id="loadMore"'):
             with self.subTest(element=element):
                 self.assertIn(element, self.html)
 

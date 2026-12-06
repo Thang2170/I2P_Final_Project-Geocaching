@@ -1177,7 +1177,7 @@ input[type="file"]:focus-visible::file-selector-button { outline: 4px solid var(
 .reply__send:active { transform: translateY(2px); }
 .reply__send[disabled], .post__action[disabled] { opacity: .5; cursor: default; }
 
-#more { margin-top: 0; }
+#loadMore { margin-top: 0; }
 
 /* right column */
 .top__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
@@ -1521,7 +1521,7 @@ a.player-link:focus-visible { outline: 4px solid var(--px-gold); outline-offset:
 /* A post's own message line, right under its comment box (community.html) */
 .post__message { margin: 8px 0 0 40px; min-height: 0; font-size: 18px; }
 .post__message[hidden] { display: none; }
-#more[hidden] { display: none; }  /* "Load more" only when there are more posts (.btn would keep it visible) */
+#loadMore[hidden] { display: none; }  /* "Load more" only when there are more posts (.btn would keep it visible) */
 
 /* A found treasure hops up, sparkles and lands again as a tick (map.html, collectPin) */
 @keyframes pin-collected {

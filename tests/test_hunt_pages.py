@@ -23,6 +23,13 @@ class TestHuntPages(unittest.TestCase):
         self.assertIn("css/app.css", html)
         self.assertIn('<a href="/hunts" aria-current="page">', html)  # B: its tab in the section's tabs
 
+    def test_the_list_rises_in_once_not_at_every_refresh(self):
+        # B: the list is rebuilt every 15 s; replaying the rise made every hunt blink out and back
+        self.client.post("/api/register", json={"username": "pagecheck", "password": "secret1"})
+        html = self.client.get("/hunts").get_data(as_text=True)
+        self.assertIn('if (box.childElementCount) box.classList.add("is-refresh");', html)
+        self.assertIn("#hunts.is-refresh .hunt { animation: none; }", html)
+
     def test_other_pages_link_to_hunts(self):
         for path in ["/upload", "/shop"]:  # (B: logged out, /login is the title screen: logo only)
             with self.subTest(path=path):
