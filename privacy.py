@@ -15,7 +15,7 @@ from datetime import date, datetime, timezone
 SECRET_COLUMNS = {"users": {"password_hash"}, "health_devices": {"token_hash"}}
 
 # "band data": what the band measured or caused. Deleting it keeps your coins and game history.
-BAND_TABLES = ("health_readings", "safety_alerts", "health_devices")
+BAND_TABLES = ("health_readings", "safety_alerts", "band_buzzes", "health_devices")  # band_buzzes: band_api.py
 
 DELETE_WORD = "DELETE"  # typed to confirm, so a slip of the finger can't delete it
 

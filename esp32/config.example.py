@@ -14,5 +14,8 @@ DEVICE_TOKEN = "paste-the-token-here"
 I2C_SDA = 21
 I2C_SCL = 22
 
+# Pocket play: the vibration motor, driven through a transistor from this pin (see README.md)
+MOTOR_PIN = 25
+
 # Only for the treasure box (box_main.py): shown ONCE on the Box page when you make the box
 BOX_SECRET = "paste-the-box-secret-here"

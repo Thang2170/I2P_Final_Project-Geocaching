@@ -6,8 +6,12 @@ server's tests check) and stores one reading. Every minute it tries to upload th
 readings to StepQuest over Wi-Fi. No signal? It keeps them (up to about 2 hours) and sends
 them later; "age_s" tells the server how long ago each one was measured.
 
+Pocket play (phase 2): while the phone guides you in eyes-free mode, the band asks the server
+what to buzz about once a second and plays it on the vibration motor (buzz_math.py). When
+nothing is being guided it asks every 3 seconds, to save some battery.
+
 Put these files on the ESP32 (Thonny: View > Files, right-click > Upload):
-    main.py, health_math.py, max30102.py, mpu6050.py, config.py
+    main.py, health_math.py, buzz_math.py, max30102.py, mpu6050.py, config.py
 """
 
 import gc
@@ -18,6 +22,7 @@ import urequests
 from machine import I2C, Pin
 
 import config
+from buzz_math import Buzzer
 from health_math import StepCounter, heart_rate_bpm, spo2_percent
 from max30102 import MAX30102
 from mpu6050 import MPU6050
@@ -54,17 +59,32 @@ def upload(waiting, now_ms):
         return False   # no signal: try again next minute
 
 
+def ask_buzz():
+    """What the server wants the motor to play, or None if it could not be asked."""
+    try:
+        answer = urequests.get(config.SERVER_URL + "/api/band/buzz",
+                               headers={"Authorization": "Bearer " + config.DEVICE_TOKEN})
+        data = answer.json() if answer.status_code == 200 else None
+        answer.close()
+        return data
+    except (OSError, ValueError):
+        return None   # no signal: ask again later
+
+
 def main():
     i2c = I2C(0, sda=Pin(config.I2C_SDA), scl=Pin(config.I2C_SCL), freq=400000)
     heart = MAX30102(i2c)
     motion = MPU6050(i2c)
     steps = StepCounter(RATE_HZ)
     wlan = connect_wifi()
+    motor = Pin(getattr(config, "MOTOR_PIN", 25), Pin.OUT, value=0)   # through a transistor, see README
+    buzzer = Buzzer(time.ticks_diff)
+    poll_ms = 3000
 
     red, infrared = [], []
     waiting = []
     steps_at_last_reading = 0
-    last_reading = last_upload = time.ticks_ms()
+    last_reading = last_upload = last_buzz_ask = time.ticks_ms()
 
     while True:
         tick = time.ticks_ms()
@@ -95,6 +115,14 @@ def main():
                 waiting = []
             elif not wlan.isconnected():
                 wlan = connect_wifi()
+
+        if wlan.isconnected() and time.ticks_diff(now, last_buzz_ask) >= poll_ms:
+            last_buzz_ask = now
+            answer = ask_buzz()
+            if answer is not None:
+                buzzer.take(answer, time.ticks_ms())
+                poll_ms = answer.get("poll_ms", poll_ms)
+        motor.value(1 if buzzer.motor(time.ticks_ms()) else 0)
 
         time.sleep_ms(max(0, 1000 // RATE_HZ - time.ticks_diff(time.ticks_ms(), tick)))
 
