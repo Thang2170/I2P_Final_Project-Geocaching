@@ -1,5 +1,6 @@
-"""B: the design system (static/css/design.css): colours that pass WCAG AA, every page uses it,
-and the map's new pieces (control stack, legend, pin kinds, sheet heights, photo placeholder)."""
+"""B: the 8-bit look (pixel.css, app.css, design.css): text colours pass WCAG AA, every page uses
+the pixel fonts and the design file, nothing points to the old modern look, and the map's pieces
+(control stack, legend, pin badges, the route card's heights, the photo placeholder) are there."""
 
 import os
 import re
@@ -28,30 +29,23 @@ def contrast(a, b):
 
 class ColourTest(unittest.TestCase):
     def setUp(self):
-        css = _read("static", "css", "design.css")
-        self.tokens = dict(re.findall(r"--(color-[\w-]+):\s*(#[0-9A-Fa-f]{6})", css))
-
-    def c(self, name):
-        return self.tokens[f"color-{name}"]
+        css = _read("static", "css", "pixel.css") + _read("static", "css", "design.css")
+        self.c = {name: value for name, value in re.findall(r"--(px-[\w-]+):\s*(#[0-9A-Fa-f]{6})", css)}
 
     def test_text_pairs_pass_aa(self):
-        pairs = [  # (text, background): every pairing the pages use for words
-            ("forest", "lime"), ("forest", "lime-hover"), ("ink", "orange"), ("ink", "warm-white"),
-            ("ink-muted", "surface"), ("ink-muted", "warm-white"), ("forest", "forest-10"),
-            ("orange-ink", "surface"), ("orange-ink", "orange-10"), ("purple-ink", "surface"),
-            ("purple-ink", "purple-10"), ("sky-ink", "surface"), ("sky-ink", "sky-10"),
-            ("success-ink", "surface"), ("error-ink", "surface"), ("surface", "forest"),
-            ("surface", "purple-ink"), ("surface", "error-ink"), ("lime", "forest"),
+        pairs = [  # (text, background): the pairings the pages use for words
+            ("px-ink", "px-paper"), ("px-ink", "px-bg"), ("px-ink", "px-gold"), ("px-ink", "px-gold-light"),
+            ("px-paper", "px-green"), ("px-muted", "px-paper"), ("px-gold-dark", "px-paper"),
+            ("px-paper", "px-purple"), ("px-paper", "px-blue"),
+            ("px-good", "px-paper"), ("px-bad", "px-paper"),
         ]
         for text, background in pairs:
             with self.subTest(text=text, background=background):
-                self.assertGreaterEqual(contrast(self.c(text), self.c(background)), 4.5)
+                self.assertGreaterEqual(contrast(self.c[text], self.c[background]), 4.5)
 
-    def test_lime_never_carries_white_text(self):
-        self.assertLess(contrast("#FFFFFF", self.c("lime")), 3)  # why the rule exists
-        css = _read("static", "css", "design.css")
-        for block in re.findall(r"\{([^{}]*background: var\(--color-lime\)[^{}]*)\}", css):
-            self.assertNotIn("color: #fff", block)
+    def test_icons_on_their_tiles_pass_3_to_1(self):
+        # icons are not text: WCAG asks 3:1 (the More menu's reward icon is dark gold on light gold)
+        self.assertGreaterEqual(contrast(self.c["px-gold-dark"], self.c["px-gold-light"]), 3)
 
 
 class EveryPageTest(unittest.TestCase):
@@ -60,15 +54,20 @@ class EveryPageTest(unittest.TestCase):
         self.client = self.app.test_client()
         self.client.post("/api/register", json={"username": "ann", "password": "secret1"})
 
-    def test_the_design_system_is_on_every_page(self):
+    def test_every_page_is_8_bit(self):
         for path in ("/", "/welcome", "/hunts", "/community", "/shop", "/upload", "/login", "/collection"):
             with self.subTest(path=path):
                 html = self.client.get(path).get_data(as_text=True)
+                self.assertIn("/static/css/pixel.css", html)
                 self.assertIn("/static/css/design.css", html)
                 self.assertIn('class="bottom-nav"', html)
-        r = self.client.get("/static/vendor/fonts/InterVariable.woff2")
-        self.assertEqual(r.status_code, 200)
-        r.close()
+                self.assertNotIn("InterVariable", html)
+        design = _read("static", "css", "design.css")
+        self.assertNotIn("lucide", design)
+        self.assertEqual(re.findall(r"border-radius:(?!\s*0\b)[^;]+", design), [])  # square, like the game
+        for name in re.findall(r'url\("\.\./vendor/pixelarticons/([\w-]+\.svg)"\)', design):
+            with self.subTest(icon=name):
+                self.assertTrue(os.path.exists(os.path.join(ROOT, "static", "vendor", "pixelarticons", name)))
 
     def test_map_pieces(self):
         html = self.client.get("/").get_data(as_text=True)
@@ -76,7 +75,6 @@ class EveryPageTest(unittest.TestCase):
                       'id="legendPop"', 'data-style="adventure"', 'id="sheetHandle"', 'data-snap="half"',
                       'id="boardPhotoNone"', "function markPinKind", "map.zoomControl.setPosition"):
             self.assertIn(piece, html)
-        # the browser's raw location message is never shown
         self.assertNotIn('"Location problem: " + err.message', html)
         self.assertIn("Location is off for StepQuest", html)
 
