@@ -138,23 +138,24 @@ def boards():
         return [(min(xs) - half, y - half, max(xs) + half, y + half)]
 
     pins = mirrored_row(mx0 + MAX30102[0] / 2, my0 + MAX30102[1] - half,
-                        ["VIN", "SCL", "SDA", "INT", "IRD", "RD", "GND"])
+                        ["GND", "RD", "IRD", "INT", "SDA", "SCL", "VIN"])     # checked on our board
     result["max30102"] = {"rect": (mx0, my0, mx0 + MAX30102[0], my0 + MAX30102[1]), "bottom": MAX_BOTTOM,
                           "pins": pins, "strips": row_strip(pins), "plugged": {"VIN", "SCL", "SDA", "GND"}}
     pins = mirrored_row(ux0 + MPU6050[0] / 2, uy0 + MPU6050[1] - half,
-                        ["VCC", "GND", "SCL", "SDA", "XDA", "XCL", "AD0", "INT"])
+                        ["INT", "AD0", "XCL", "XDA", "SDA", "SCL", "GND", "VCC"])     # checked on our board
     result["mpu6050"] = {"rect": (ux0, uy0, ux0 + MPU6050[0], uy0 + MPU6050[1]), "bottom": MPU_BOTTOM,
                          "pins": pins, "strips": row_strip(pins), "plugged": {"VCC", "GND", "SCL", "SDA"}}
     # TP4056: single pins in its four pads (they are not 2.54 mm apart), at the end away from USB.
-    pins = mirrored_row(tx0 + TP4056[0] / 2, ty0 + half, ["OUT+", "B+", "B-", "OUT-"], pitch=4)
+    # Seen chips up with USB at the top (checked on our board): OUT-, B-, B+, OUT+ from the left.
+    pins = mirrored_row(tx0 + TP4056[0] / 2, ty0 + half, ["OUT-", "B-", "B+", "OUT+"], pitch=4)
     result["tp4056"] = {"rect": (tx0, ty0, tx0 + TP4056[0], ty0 + TP4056[1]), "bottom": UPPER_BOTTOM,
                         "pins": pins, "strips": [(x - half, y - half, x + half, y + half) for x, y in pins.values()],
                         "plugged": set(pins)}
-    # ESP32-C3 SuperMini: two rows of 8 along its long sides. Seen chips up with USB at the top,
-    # the left row is 5V, GND, 3V3, 4, 3, 2, 1, 0 and the right row 5, 6, 7, 8, 9, 10, 20, 21.
-    # Chips-down, the left row ends up on the right (high x).
-    left = ["5V", "GND", "3V3", "GPIO4", "GPIO3", "GPIO2", "GPIO1", "GPIO0"]
-    right = ["GPIO5", "GPIO6", "GPIO7", "GPIO8", "GPIO9", "GPIO10", "GPIO20", "GPIO21"]
+    # ESP32-C3 SuperMini: two rows of 8 along its long sides. Seen chips up with USB at the top
+    # (checked on our board), the left row is 5, 6, 7, 8, 9, 10, 20, 21 and the right row
+    # 5V, GND, 3V3, 4, 3, 2, 1, 0. Chips-down, the left row ends up on the right (high x).
+    left = ["GPIO5", "GPIO6", "GPIO7", "GPIO8", "GPIO9", "GPIO10", "GPIO20", "GPIO21"]
+    right = ["5V", "GND", "3V3", "GPIO4", "GPIO3", "GPIO2", "GPIO1", "GPIO0"]
     y_middle = cy0 + C3_MINI[1] / 2
     pins = {}
     for i, (l_name, r_name) in enumerate(zip(left, right)):
@@ -409,7 +410,8 @@ def assembly_wires():
 
     gap_x = (TP4056_AT[0] + TP4056[0] + C3_AT[0]) / 2   # between the charger and the ESP32
     for k, (net, colour, esp_pin, mpu_pin, max_pin) in enumerate(SPLICES):
-        sx, sy = gap_x - 2.25 + 1.5 * k, SLOT_Y[0] + 0.5 + 2.2 * k
+        # WHY 0.25: the splices sit just right of the MAX30102's VIN wire, so it doesn't run through them
+        sx, sy = gap_x - 0.25 + 1.5 * k, SLOT_Y[0] + 0.5 + 2.2 * k
         low, high = LOW_LEVELS[k], HIGH_LEVELS[k]
         wires.append({"id": f"splice-{net.lower()}", "kind": "wire", "name": f"{net} Y-splice",
                       "colour": "#0d0d0d", "lift": 0, "boxes": [box(sx - 2, sy - 0.8, low - 0.8, sx + 2, sy + 0.8, low + 0.8)],
@@ -424,7 +426,7 @@ def assembly_wires():
                 [(sx, sy, low), (px, sy, low), (px, py, low), (px, py, plug_top(board["bottom"]) + WIRE / 2)])
         if net == "GND":       # the charger's OUT- joins the same splice
             tx, ty = tp["pins"]["OUT-"]
-            side = sx - 2
+            side = sx             # runs alongside the ESP32's GND wire, then turns off to the charger
             run("GND: splice to TP4056 OUT-", colour,
                 [(side, sy, low), (side, sy, high), (side, TP4056_AT[1] - 2, high), (tx, TP4056_AT[1] - 2, high),
                  (tx, ty, high), (tx, ty, upper_end)])
@@ -432,16 +434,19 @@ def assembly_wires():
     # Power: battery to the charger, charger OUT+ to the ESP32's 5V pin.
     top_level = HIGH_LEVELS[4]
     battery_end = BATTERY_AT[1] + SPARE
+    # WHY 0.8: the wires go up close to the battery, clear of the sensor wires running past it
     for pin, colour in (("B+", "#d62828"), ("B-", "#222222")):
         px, py = tp["pins"][pin]
         run(f"Battery {'red' if pin == 'B+' else 'black'} wire to TP4056 {pin}", colour,
-            [(px, battery_end, FLOOR_HIGH + BATTERY[2] / 2), (px, battery_end - 2, FLOOR_HIGH + BATTERY[2] / 2),
-             (px, battery_end - 2, top_level), (px, py, top_level), (px, py, upper_end)],
+            [(px, battery_end, FLOOR_HIGH + BATTERY[2] / 2), (px, battery_end - 0.8, FLOOR_HIGH + BATTERY[2] / 2),
+             (px, battery_end - 0.8, top_level), (px, py, top_level), (px, py, upper_end)],
             "Solder a female jumper end onto the battery wire (cut a jumper wire in half).")
     tx, ty = tp["pins"]["OUT+"]
     cx, cy = esp["pins"]["5V"]
+    past_pins = ty + 2.5           # WHY: along the pin row it would cut through the battery wires
     run("TP4056 OUT+ to ESP32 5V", "#d62828",
-        [(tx, ty, upper_end), (tx, ty, top_level), (cx, ty, top_level), (cx, cy, top_level), (cx, cy, upper_end)])
+        [(tx, ty, upper_end), (tx, ty, top_level), (tx, past_pins, top_level), (cx, past_pins, top_level),
+         (cx, cy, top_level), (cx, cy, upper_end)])
     return wires
 
 

@@ -190,6 +190,19 @@ class TestAssembly(unittest.TestCase):
         self.assertEqual(len(esp_pins), len(set(esp_pins)))
         self.assertEqual(set(esp_pins), boards["esp32"]["plugged"])
 
+    def test_wires_of_different_lines_never_cross(self):
+        # wires of one line (e.g. all GND) meet at their splice; different lines must not touch
+        wires = case.assembly_wires()
+        line = lambda w: w["name"].split()[0].rstrip(":")
+        for i, a in enumerate(wires):
+            for b in wires[i + 1:]:
+                if line(a) == line(b):
+                    continue
+                for p in a["boxes"]:
+                    for q in b["boxes"]:
+                        touch = all(min(p[k + 3], q[k + 3]) - max(p[k], q[k]) > 1e-6 for k in range(3))
+                        self.assertFalse(touch, (a["name"], b["name"]))
+
     def test_plugs_and_wires_fit_under_the_lid(self):
         for p in case.assembly_parts() + case.assembly_wires():
             for b in p["boxes"]:
