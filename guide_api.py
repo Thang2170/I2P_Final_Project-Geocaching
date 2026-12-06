@@ -3,14 +3,23 @@
 - GET /eyes-free                                          the page
 - GET /api/guide/<treasure_id>?lat=..&lon=..&heading=..   how fast to beep, how to buzz, what to say
   (heading: the way the phone faces, 0 to 360; leave it out if the phone has no compass)
+  Pocket play, all optional:
+    tilt, roll          how the phone is tilted (the browser's beta and gamma): a phone standing up
+                        is in a pocket, so its compass means nothing
+    from_lat, from_lon  where you were when the walking direction was last worked out
+    course              the walking direction the page got last time
+  The answer also says heading_source, course, moved (true: the page should remember this spot
+  as the next from_lat/from_lon), paused and crossing (a street crossing just ahead), and
+  crossings_known (false: the page should ask /api/crossings for this area once).
+- GET /api/guide/next?lat=..&lon=..&skip=1,2              the nearest treasure you can still find
 """
 
 from flask import Blueprint, jsonify, redirect, render_template, request
 
 from auth_api import current_user
-from guide import BUZZ_HELP, bearing_deg, guide
+from guide import BUZZ_HELP, bearing_deg, choose_heading, crossing_pause, guide, held_in_hand, nearest, walking_heading
 from location import haversine_m
-from models import Treasure, db
+from models import TeamLock, Treasure, db
 from play_input import parse_position
 from treasure_input import parse_number
 
@@ -24,6 +33,28 @@ def eyes_free_page():
     return render_template("eyes_free.html", buzz_help=BUZZ_HELP)
 
 
+def _optional(name, low, high):
+    """A number from the query string, or None when it is left out. Raises ValueError."""
+    raw = request.args.get(name, "")
+    return parse_number(raw, name, low, high) if raw.strip() else None
+
+
+def _known_crossings(here, there):
+    """(crossings near the way from here to there, known). Only what StepQuest already has
+    (hand-added, the saved areas, crossings kept from earlier walks), never a slow outside request:
+    the page asks /api/crossings once for that, and this answer comes every 2 seconds."""
+    from crossing_marks import all_manual
+    from crossing_store import stored_for
+    from crossings import bounding_box
+    from route_api import saved_crossings_for
+    box = bounding_box([here, there])
+    found = saved_crossings_for(box)
+    if found is None:
+        kept = stored_for(box)
+        found = kept[0] if kept is not None else None
+    return all_manual() + (found or []), found is not None
+
+
 @guide_api.route("/api/guide/<int:treasure_id>")
 def guide_api_view(treasure_id):
     me = current_user()
@@ -35,10 +66,53 @@ def guide_api_view(treasure_id):
         return jsonify(error="No such treasure"), 404
     try:
         lat, lon = parse_position(request.args.to_dict())
-        raw = request.args.get("heading", "")
-        heading = parse_number(raw, "heading", 0, 360) if raw.strip() else None
+        compass = _optional("heading", 0, 360)
+        tilt, roll = _optional("tilt", -180, 180), _optional("roll", -180, 180)
+        course = _optional("course", 0, 360)
+        from_lat, from_lon = _optional("from_lat", -90, 90), _optional("from_lon", -180, 180)
     except ValueError as err:
         return jsonify(error=str(err)), 400
+    here = (lat, lon)
+    start = (from_lat, from_lon) if from_lat is not None and from_lon is not None else None
+    walked = walking_heading(start, here)
+    heading, source = choose_heading(compass, held_in_hand(tilt, roll), walked, course)
+
     distance = haversine_m(lat, lon, treasure.lat, treasure.lon)
-    return jsonify(guide(treasure.name, distance, bearing_deg(lat, lon, treasure.lat, treasure.lon), heading)
-                   | {"treasure": treasure.name})
+    answer = guide(treasure.name, distance, bearing_deg(lat, lon, treasure.lat, treasure.lon), heading, source)
+    from crossings import warning_for
+    crossings, known = _known_crossings(here, (treasure.lat, treasure.lon))
+    answer = crossing_pause(answer, warning_for(lat, lon, crossings))
+    return jsonify(answer | {"treasure": treasure.name, "heading_source": source,
+                             "course": walked if walked is not None else course,
+                             "moved": walked is not None, "crossings_known": known})
+
+
+@guide_api.route("/api/guide/next")
+def guide_next():
+    """The nearest treasure you can still find: not found by you yet, not your own, out now
+    (rain and night treasures), not a team treasure (you walk this alone), and not in skip (ones the
+    page gave up on, say a locked box)."""
+    me = current_user()
+    if me is None:
+        return jsonify(error="Log in first"), 401
+    try:
+        lat, lon = parse_position(request.args.to_dict())
+    except ValueError as err:
+        return jsonify(error=str(err)), 400
+    try:
+        skip = [int(x) for x in request.args.get("skip", "").split(",") if x.strip()]
+    except ValueError:
+        return jsonify(error="skip must be treasure ids, like 3,7"), 400
+    from coin_api import found_treasure_ids
+    from condition_api import conditions_by_id, hidden_ids
+    treasures = db.session.execute(db.select(Treasure).order_by(Treasure.id)).scalars().all()
+    hidden = hidden_ids(treasures, me.id, conditions_by_id())
+    found = set(found_treasure_ids(me.id))
+    team = set(db.session.execute(db.select(TeamLock.treasure_id)).scalars())
+    open_ones = [t for t in treasures
+                 if t.id not in hidden and t.id not in found and t.id not in team and t.created_by != me.id]
+    best = nearest(open_ones, (lat, lon), skip)
+    if best is None:
+        return jsonify(error="No treasures left to find nearby. You found them all!"), 404
+    t, distance = best
+    return jsonify(id=t.id, name=t.name, lat=t.lat, lon=t.lon, distance_m=round(distance))

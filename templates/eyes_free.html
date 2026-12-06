@@ -19,7 +19,8 @@
       turn, and says where the treasure is every few steps. Safer than looking at a screen, and it works
       without seeing it at all.</p>
     <p class="play-meta">{{ buzz_help }}</p>
-    <p id="pretendNote" class="play-pretend" hidden>Pretend mode: use the step and turn buttons.</p>
+    <p id="pretendNote" class="play-pretend" hidden>Pretend mode: use the step and turn buttons. With "Phone in pocket"
+      on, the turn buttons stop counting: the way you walk is the way you face.</p>
 
     <label for="pick">Treasure</label>
     <select id="pick"></select>
@@ -32,6 +33,7 @@
       <button type="button" id="away" class="btn btn--ghost">Step away (10 m)</button>
       <button type="button" id="turnLeft" class="btn btn--ghost">Turn left</button>
       <button type="button" id="turnRight" class="btn btn--ghost">Turn right</button>
+      <button type="button" id="pocket" class="btn btn--ghost" aria-pressed="false">Phone in pocket: off</button>
     </div>
     <p id="words" class="eyes-words" role="status" aria-live="assertive"></p>
   </main>
@@ -39,10 +41,17 @@
   <script src="{{ url_for('static', filename='js/where.js') }}"></script>
   <script>
     // B: guide.py decides how fast to beep, how to buzz and what to say. This page only plays it.
+    // Pocket play: it sends how the phone is tilted and where you were a few metres ago, so Python
+    // can tell your direction from your walking when the phone is in a pocket. It keeps the
+    // screen awake (else the phone stops the GPS), pauses at street crossings, claims the coins
+    // when you get there and, in "nearest" mode, guides you on to the next treasure.
     const $ = id => document.getElementById(id);
     let audio = null, beepTimer = null, askTimer = null, latest = null, heading = null;
-    let lastSpoken = 0, lastDirection = null, target = null;
-    const SAY_EVERY_MS = 15000;
+    let tilt = null, roll = null, pretendPocket = false;
+    let lastSpoken = 0, lastDirection = null, target = null, guiding = false;
+    let anchor = null, course = null;          // where the walking direction was last worked out
+    let auto = false, skip = [], crossingsAskedAt = 0, wakeLock = null;
+    const SAY_EVERY_MS = 15000, CROSSINGS_AGAIN_MS = 60000, NEXT_AFTER_MS = 4000;
 
     function beep(high) {
       if (!audio) return;
@@ -56,7 +65,8 @@
     }
 
     function beepLoop() {
-      if (!latest) { beepTimer = setTimeout(beepLoop, 500); return; }
+      // quiet while there is nothing to guide to, and at a crossing (look up, not listen)
+      if (!latest || latest.paused) { beepTimer = setTimeout(beepLoop, 500); return; }
       beep(latest.found);
       beepTimer = setTimeout(beepLoop, latest.gap_ms);
     }
@@ -69,16 +79,60 @@
       }
     }
 
+    // The screen stays on while guiding: with the screen off the phone stops the GPS and the page.
+    async function keepAwake(on) {
+      try {
+        if (on && "wakeLock" in navigator && !wakeLock) {
+          wakeLock = await navigator.wakeLock.request("screen");
+          wakeLock.addEventListener("release", () => { wakeLock = null; });
+        } else if (!on && wakeLock) {
+          await wakeLock.release();
+          wakeLock = null;
+        }
+      } catch (err) { /* not allowed (battery saver): guiding still works while the screen is on */ }
+    }
+
+    // Once per area: ask for the street crossings, so the next guide answers know them
+    async function askCrossings(p) {
+      crossingsAskedAt = Date.now();
+      try {
+        await fetch("/api/crossings", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path: [[p.lat, p.lon], [target.lat, target.lon]] })
+        });
+      } catch (err) { /* no crossings this time: we try again in a minute */ }
+    }
+
+    async function claim(p) {
+      try {
+        const res = await fetch(`/api/treasures/${target.id}/claim`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ lat: p.lat, lon: p.lon, accuracy: p.accuracy })
+        });
+        const data = await res.json();
+        speak(res.ok ? `Found ${data.treasure}! Plus ${data.coins_earned} coins.` : data.error);
+        if (!res.ok) skip.push(Number(target.id));  // say a locked box: go on to another one
+      } catch (err) {
+        speak("You are there, but the coins could not be claimed: no connection. Try again on the map.");
+      }
+    }
+
     async function ask() {
       const p = Where.current();
-      if (!p || !target) return;
-      const params = new URLSearchParams({ lat: p.lat, lon: p.lon });
+      if (!p || !target || !guiding) return;
+      if (!anchor) anchor = p;
+      const params = new URLSearchParams({ lat: p.lat, lon: p.lon, from_lat: anchor.lat, from_lon: anchor.lon });
       if (heading !== null) params.set("heading", String(Math.round(heading) % 360));
+      if (pretendPocket) { params.set("tilt", "90"); params.set("roll", "0"); }
+      else if (tilt !== null && roll !== null) { params.set("tilt", String(Math.round(tilt))); params.set("roll", String(Math.round(roll))); }
+      if (course !== null) params.set("course", String(Math.round(course) % 360));
       try {
         const res = await fetch(`/api/guide/${target.id}?${params}`);
         const data = await res.json();
         if (!res.ok) { speak(data.error || "Something went wrong."); return; }
         latest = data;
+        if (data.moved) { anchor = p; course = data.course; }
+        if (!data.crossings_known && Date.now() - crossingsAskedAt > CROSSINGS_AGAIN_MS) askCrossings(p);
         const now = Date.now();
         if (data.found || data.direction !== lastDirection || now - lastSpoken > SAY_EVERY_MS) {
           speak(data.words);
@@ -86,21 +140,52 @@
           if (navigator.vibrate) navigator.vibrate(data.buzz);
         }
         lastDirection = data.direction;
-        if (data.found) stop(false);
+        if (data.found) {
+          guiding = false;
+          await claim(p);
+          if (auto) setTimeout(nextTarget, NEXT_AFTER_MS);
+          else stop(false);
+        }
       } catch (err) {
         $("words").textContent = "No connection. Still trying…";
       }
     }
 
+    // "Nearest treasure": Python picks the closest one you can still find
+    async function nextTarget() {
+      const p = Where.current();
+      if (!p) { speak("Looking for GPS…"); setTimeout(nextTarget, 2000); return; }
+      const params = new URLSearchParams({ lat: p.lat, lon: p.lon, skip: skip.join(",") });
+      try {
+        const res = await fetch(`/api/guide/next?${params}`);
+        const data = await res.json();
+        if (!res.ok) { speak(data.error); stop(false); return; }
+        aim(data);
+        speak(`Next: ${data.name}.`);
+        setTimeout(ask, 1500);  // let the name be heard before the first direction
+      } catch (err) {
+        speak("No connection. Trying again…");
+        setTimeout(nextTarget, 3000);
+      }
+    }
+
+    function aim(t) {
+      target = { id: String(t.id), lat: Number(t.lat), lon: Number(t.lon) };
+      latest = null; lastDirection = null; lastSpoken = 0; guiding = true;
+      crossingsAskedAt = 0;
+    }
+
     function compass(event) {
       if (typeof event.webkitCompassHeading === "number") heading = event.webkitCompassHeading;  // iPhone
       else if (event.absolute && typeof event.alpha === "number") heading = (360 - event.alpha) % 360;
+      if (typeof event.beta === "number" && typeof event.gamma === "number") { tilt = event.beta; roll = event.gamma; }
     }
 
     async function start() {
       const option = $("pick").selectedOptions[0];
       if (!option) return;
-      target = { id: option.value, lat: Number(option.dataset.lat), lon: Number(option.dataset.lon) };
+      auto = option.value === "auto";
+      skip = []; anchor = null; course = null;
       audio = audio || new (window.AudioContext || window.webkitAudioContext)();
       await audio.resume();
       if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === "function") {
@@ -108,22 +193,26 @@
       }
       window.addEventListener("deviceorientationabsolute", compass);
       window.addEventListener("deviceorientation", compass);
+      const first = auto ? $("pick").options[1] : option;  // pretend mode starts near a treasure
       if (Where.pretend) {
-        if (!Where.current()) Where.set(target.lat - 0.0012, target.lon);  // start about 130 m south
+        if (!Where.current() && first) Where.set(Number(first.dataset.lat) - 0.0012, Number(first.dataset.lon));  // about 130 m south
         heading = heading === null ? 0 : heading;
       }
       Where.start(text => speak(text));
-      lastDirection = null; lastSpoken = 0;
+      keepAwake(true);
       $("start").hidden = true; $("stop").hidden = false;
       speak("Guiding you. Keep the phone in your pocket.");
       clearTimeout(beepTimer); beepLoop();
       clearInterval(askTimer); askTimer = setInterval(ask, 2000);
-      ask();
+      if (auto) setTimeout(nextTarget, 1500);
+      else { aim({ id: option.value, lat: option.dataset.lat, lon: option.dataset.lon }); ask(); }
     }
 
     function stop(sayIt = true) {
+      guiding = false;
       clearInterval(askTimer);
       setTimeout(() => clearTimeout(beepTimer), latest && latest.found ? 3000 : 0);
+      keepAwake(false);
       $("start").hidden = false; $("stop").hidden = true;
       if (sayIt) speak("Stopped.");
     }
@@ -131,7 +220,10 @@
     async function loadTreasures() {
       const res = await fetch("/api/treasures");
       const list = await res.json();
-      $("pick").replaceChildren(...list.map(t => {
+      const nearestOption = document.createElement("option");
+      nearestOption.value = "auto";
+      nearestOption.textContent = "Nearest treasure (then the next one)";
+      $("pick").replaceChildren(nearestOption, ...list.map(t => {
         const o = document.createElement("option");
         o.value = String(t.id);
         o.textContent = t.name;
@@ -144,12 +236,20 @@
 
     $("start").addEventListener("click", start);
     $("stop").addEventListener("click", () => stop(true));
+    // the browser drops the screen lock when you switch away; take it again when you come back
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && guiding) keepAwake(true); });
     if (Where.pretend) {
       $("pretendNote").hidden = false; $("pretendBar").hidden = false;
       $("closer").addEventListener("click", () => { if (target) { Where.step(target.lat, target.lon, 10); ask(); } });
       $("away").addEventListener("click", () => { if (target) { Where.step(target.lat, target.lon, -10); ask(); } });
       $("turnLeft").addEventListener("click", () => { heading = ((heading ?? 0) + 270) % 360; ask(); });
       $("turnRight").addEventListener("click", () => { heading = ((heading ?? 0) + 90) % 360; ask(); });
+      $("pocket").addEventListener("click", () => {
+        pretendPocket = !pretendPocket;
+        $("pocket").setAttribute("aria-pressed", String(pretendPocket));
+        $("pocket").textContent = pretendPocket ? "Phone in pocket: on" : "Phone in pocket: off";
+        ask();
+      });
     }
     loadTreasures();
   </script>

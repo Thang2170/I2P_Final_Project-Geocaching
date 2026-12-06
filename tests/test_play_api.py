@@ -359,6 +359,65 @@ class GuideApiTest(PlayApiCase):
         self.assertEqual(ann.get("/api/guide/9999?lat=1&lon=1").status_code, 404)
         self.assertEqual(self.app.test_client().get(f"/api/guide/{pond}?lat=1&lon=1").status_code, 401)
 
+    def test_pocket_play_uses_the_way_you_walk(self):
+        ann = self.player("ann")
+        pond = self.spots["Pond"].id  # north of the start
+        pocket = "tilt=85&roll=0&heading=90"  # standing up: the compass (east) must be ignored
+        first = ann.get(f"/api/guide/{pond}?lat=24.7940&lon=120.9950&{pocket}").get_json()
+        self.assertEqual(first["heading_source"], "walk to start")
+        self.assertIn("Walk a few steps", first["words"])
+        self.assertFalse(first["moved"])
+        # 11 m north of where it started: walking north, and the pond is north
+        walked = ann.get(f"/api/guide/{pond}?lat=24.7941&lon=120.9950&from_lat=24.7940&from_lon=120.9950&{pocket}").get_json()
+        self.assertEqual(walked["heading_source"], "walking")
+        self.assertEqual(walked["direction"], "ahead")
+        self.assertTrue(walked["moved"])
+        self.assertAlmostEqual(walked["course"], 0, delta=1)
+        # standing still after that: the page sends the course it got, and it still counts
+        still = ann.get(f"/api/guide/{pond}?lat=24.7941&lon=120.9950&from_lat=24.7941&from_lon=120.9950"
+                        f"&course=180&{pocket}").get_json()
+        self.assertEqual(still["direction"], "behind")
+        self.assertFalse(still["moved"])
+        # in the hand the compass counts again (east, with the pond north: turn left)
+        held = ann.get(f"/api/guide/{pond}?lat=24.7941&lon=120.9950&tilt=20&roll=0&heading=90&course=0").get_json()
+        self.assertEqual(held["heading_source"], "compass")
+        self.assertEqual(held["direction"], "left")
+        self.assertEqual(ann.get(f"/api/guide/{pond}?lat=24.7941&lon=120.9950&tilt=x").status_code, 400)
+
+    def test_a_crossing_ahead_pauses_the_guiding(self):
+        from crossing_marks import ManualCrossing
+        ann = self.player("ann")
+        pond = self.spots["Pond"].id
+        db.session.add(ManualCrossing(lat=24.79415, lon=120.9950, kind="zebra crossing", added_by=self.uid("ann")))
+        db.session.commit()
+        near = ann.get(f"/api/guide/{pond}?lat=24.7940&lon=120.9950&heading=0").get_json()  # 17 m before it
+        self.assertTrue(near["paused"])
+        self.assertEqual(near["direction"], "crossing")
+        self.assertIn("Stop and look up", near["words"])
+        across = ann.get(f"/api/guide/{pond}?lat=24.7945&lon=120.9950&heading=0").get_json()  # 39 m past it
+        self.assertFalse(across["paused"])
+        self.assertEqual(across["direction"], "ahead")
+        self.assertIn("crossings_known", across)
+
+    def test_next_is_the_nearest_you_can_still_find(self):
+        ann = self.player("ann")
+        here = "lat=24.7940&lon=120.9950"
+        first = ann.get(f"/api/guide/next?{here}").get_json()
+        self.assertEqual(first["name"], "Pond")
+        self.assertEqual(self.claim(ann, "Pond").status_code, 200)
+        self.assertEqual(ann.get(f"/api/guide/next?{here}").get_json()["name"], "Bell")   # found: skipped
+        skipped = ann.get(f"/api/guide/next?{here}&skip={self.spots['Bell'].id}").get_json()
+        self.assertEqual(skipped["name"], "Gate")                                       # the page gave up on Bell
+        # a team treasure needs friends there, so walking alone never picks it
+        db.session.add(TeamLock(treasure_id=self.spots["Bell"].id, need=2, created_by=self.uid("hider")))
+        db.session.commit()
+        self.assertEqual(ann.get(f"/api/guide/next?{here}").get_json()["name"], "Gate")
+        # the hider can't find their own treasures
+        self.assertEqual(self.hider.get(f"/api/guide/next?{here}").status_code, 404)
+        self.assertEqual(ann.get(f"/api/guide/next?{here}&skip=a").status_code, 400)
+        self.assertEqual(ann.get("/api/guide/next?lat=x&lon=1").status_code, 400)
+        self.assertEqual(self.app.test_client().get(f"/api/guide/next?{here}").status_code, 401)
+
 
 class PagesTest(PlayApiCase):
     def test_every_page_loads_and_uses_text_not_html(self):
