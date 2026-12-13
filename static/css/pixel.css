@@ -659,7 +659,7 @@
 .px-icon--alert { --icon: url("../vendor/pixelarticons/warning-box.svg"); }
 .px-icon--trending { --icon: url("../vendor/pixelarticons/trending-up.svg"); }
 /* A: a smaller icon that sits inside a line of text or a button */
-.px-icon--sm { width: 16px; height: 16px; -webkit-mask-size: 16px 16px; mask-size: 16px 16px; vertical-align: -2px; }
+.px-icon--sm { vertical-align: -2px; }
 .px-icon--down { --icon: url("../vendor/pixelarticons/chevron-down.svg"); }
 .px-icon--buildings { --icon: url("../vendor/pixelarticons/buildings.svg"); }
 
