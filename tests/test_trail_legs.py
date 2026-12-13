@@ -2,6 +2,9 @@
 the route to it, and Python decides when you reached it (trail_planner.trail_progress)."""
 
 import unittest
+from unittest.mock import patch
+
+import requests
 
 from app import create_app
 from trail_planner import trail_progress
@@ -61,7 +64,9 @@ class ProgressApiTest(unittest.TestCase):
 
     def test_trail_answer_has_the_start(self):
         self.client.post("/api/register", json={"username": "ann", "password": "secret1"})
-        data = self.client.post("/api/trail", json={"lat": HOME[0], "lon": HOME[1], "steps": 3000}).get_json()
+        # B: no real routing service in tests, even when ORS_API_KEY is set (offline = straight lines)
+        with patch("routing.requests.post", side_effect=requests.ConnectionError("offline")):
+            data = self.client.post("/api/trail", json={"lat": HOME[0], "lon": HOME[1], "steps": 3000}).get_json()
         self.assertTrue(data["stops"])  # the app's starting treasure is nearby
         self.assertEqual(data["start"], [HOME[0], HOME[1]])  # the last checkpoint is back here
 

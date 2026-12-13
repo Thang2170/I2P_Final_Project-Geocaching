@@ -79,5 +79,18 @@ class EveryPageTest(unittest.TestCase):
         self.assertIn("Location is off for StepQuest", html)
 
 
+
+class TapTargetTest(unittest.TestCase):
+    """B: things you tap are at least 44 px tall (the audit found "Create a hunt" at 18 px)."""
+
+    def test_open_and_close_toggles_are_big_enough(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "static", "css", "app.css"), encoding="utf-8") as f:
+            rule = re.search(r"^summary \{([^}]*)\}", f.read(), re.M).group(1)
+        size = float(re.search(r"font-size:\s*([\d.]+)px", rule).group(1))
+        line = float(re.search(r"line-height:\s*([\d.]+);", rule).group(1))
+        pad = float(re.search(r"padding:\s*([\d.]+)px", rule).group(1))
+        self.assertGreaterEqual(size * line + 2 * pad, 44)
+
 if __name__ == "__main__":
     unittest.main()

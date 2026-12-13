@@ -3,12 +3,13 @@
 import unittest
 from unittest.mock import patch
 
-from app import app
+from app import create_app
 
 
 class TestLoginRedirect(unittest.TestCase):
     def setUp(self):
-        self.client = app.test_client()
+        # B: a throwaway test app, not the real one (that used your real database and the live weather)
+        self.client = create_app("sqlite:///:memory:").test_client()
 
     def test_logged_out_visitor_goes_to_login(self):
         r = self.client.get("/")
