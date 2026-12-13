@@ -41,16 +41,12 @@ html { scroll-padding-top: calc(var(--topbar-h) + 8px); }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 8px 16px;
   background: var(--px-green);
   border-bottom: 4px solid var(--px-ink);
   color: var(--px-paper);
 }
 
 .brand {
-  display: flex;
-  align-items: center;
   gap: 12px;
   color: inherit;
   text-decoration: none;
@@ -151,7 +147,6 @@ html { scroll-padding-top: calc(var(--topbar-h) + 8px); }
    the main pages move into the menu, so the page never gets wider than the screen. */
 @media (max-width: 640px) {
   .brand__name { display: none; }
-  .topbar { padding: 8px 12px; gap: 8px; }
   .topbar__nav > a { display: none; }
   .menu__small-only { display: block; }
   .menu__button { font-size: 20px; }
@@ -368,15 +363,9 @@ summary {
 
 #map { position: absolute; inset: 0; }
 
-/* Leaflet's zoom buttons and credits, in the same pixel style */
-.leaflet-bar {
-  border: 0 !important;
-  border-radius: 0 !important;
-  box-shadow: var(--px-edge) !important;
-}
+/* Leaflet's zoom buttons and credits, in the same pixel style (the square box itself is in design.css) */
 
 .leaflet-bar a {
-  border-radius: 0 !important;
   font-family: var(--font-pixel);
   font-size: 14px;
 }
@@ -392,7 +381,6 @@ summary {
   z-index: 1000;
   max-width: 520px;
   margin: 0 auto;
-  padding: 12px 16px;
   background: var(--px-paper);
   box-shadow: var(--px-edge), var(--px-drop);
   animation: px-boot .4s steps(5) backwards;
@@ -1102,7 +1090,6 @@ input[type="file"]:focus-visible::file-selector-button { outline: 4px solid var(
 
 .post__counts {
   display: flex;
-  justify-content: space-between;
   gap: 12px;
   margin-top: 12px;
   color: var(--px-muted);
@@ -1114,7 +1101,6 @@ input[type="file"]:focus-visible::file-selector-button { outline: 4px solid var(
 
 .post__actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
   gap: 4px;
   margin-top: 8px;
   padding: 4px 0;
@@ -1288,7 +1274,7 @@ body.has-tour { overflow: hidden; }
 .tour__quests li { display: flex; gap: 10px; padding: 6px 0; border-top: 2px dashed var(--px-line); font-size: 20px; }
 .tour__quests a { color: var(--px-ink); text-decoration-color: var(--px-gold); }
 .tour__quests li.is-done a { color: var(--px-muted); text-decoration: line-through; }
-.tour__tick { width: 1.2em; color: var(--px-good); }
+.tour__tick { color: var(--px-good); }
 
 .tour__dots { display: flex; justify-content: center; gap: 8px; margin-top: 16px; }
 .tour__dots span { width: 8px; height: 8px; background: var(--px-line); }
@@ -1690,10 +1676,7 @@ a.player-link:focus-visible { outline: 4px solid var(--px-gold); outline-offset:
 /* B: small buttons (Accept / Decline in the bell, Add friend on a profile) */
 .btn.btn--small {
   display: inline-block;
-  width: auto;
   margin-top: 0;
-  padding: 8px 12px;
-  font-size: 12px;
 }
 .bell__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 14px 10px 52px; }
 .bell__actions:empty { display: none; }
@@ -1950,7 +1933,7 @@ button.post__likes[hidden] { display: none; }
   background: #4fc3b0;
   box-shadow: 0 0 0 3px #14231f;
 }
-.trail-stop__n { font-family: var(--font-pixel); font-size: 11px; color: #14231f; }
+.trail-stop__n { font-family: var(--font-pixel); color: #14231f; }
 
 /* B: what a treasure pays right now (treasure_value.py): the info-board line and bounty pins */
 .board__worth { margin: 6px 0 0; font-size: 18px; color: var(--px-ink); }

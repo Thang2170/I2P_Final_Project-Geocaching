@@ -974,8 +974,8 @@ h1, h2 {
 .goal-card .btn[hidden], .goal-picks[hidden], .goal-advice[hidden], .goal-week[hidden] { display: none; }
 .goal-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 8px 0; }
 .goal-pick {
-  display: grid; gap: 4px; align-content: start; padding: 10px 12px; text-align: left; cursor: pointer;
-  background: var(--px-paper); color: var(--px-ink); border: 4px solid var(--px-line); font: inherit;
+  display: grid; align-content: start; text-align: left; cursor: pointer;
+  background: var(--px-paper); color: var(--px-ink); font: inherit;
 }
 .goal-pick strong { font-size: 22px; font-weight: 700; line-height: 1.2; color: var(--px-green); }
 .goal-pick span { font-size: 17px; line-height: 1.15; color: var(--px-muted); }

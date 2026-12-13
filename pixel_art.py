@@ -2,7 +2,10 @@
 
 Every sprite is a small picture made of letters: one letter = one pixel,
 "." = see-through. PALETTE says which colour each letter is. Python turns each
-picture into CSS box-shadows (one shadow per pixel) and writes static/css/sprites.css.
+picture into a small SVG file in static/sprites/ (all its frames side by side) and
+writes static/css/sprites.css, which only says how big each sprite is and where its
+picture is. B: this used to be one CSS box-shadow per pixel (171 KB that every page
+downloaded and phones had to paint); now a page downloads only the pictures it shows.
 
 To change a picture: edit it below, then run
 
@@ -15,11 +18,14 @@ Use a sprite in HTML like this:  <span class="sprite sprite--explorer"></span>
 (pixel.css has the .sprite base rule.)
 """
 
+import re
 from pathlib import Path
 
 PIXEL = 3  # each picture pixel is a 3 x 3 screen pixel box
 SMALL_PIXEL = 2  # the little marks on map pins use 2 x 2 boxes (see PIXEL_SIZE)
 OUTPUT = Path(__file__).parent / "static" / "css" / "sprites.css"
+SPRITE_DIR = Path(__file__).parent / "static" / "sprites"   # one .svg per sprite
+COLOURS_FROM = Path(__file__).parent / "static" / "css" / "pixel.css"
 
 # One letter per colour. The colours themselves live in pixel.css (--px-...).
 PALETTE = {
@@ -661,39 +667,51 @@ def check_sprite(name, frames):
     return width, height
 
 
-def box_shadow(rows, size=PIXEL):
-    """One CSS shadow per coloured pixel. The shadow box sits one pixel up-left
-    of the sprite (see .sprite::before in pixel.css), hence the + 1."""
-    shadows = []
-    for y, row in enumerate(rows):
-        for x, letter in enumerate(row):
-            if letter != ".":
-                shadows.append(f"{(x + 1) * size}px {(y + 1) * size}px 0 0 var({PALETTE[letter]})")
-    return ",\n    ".join(shadows)
+def read_colours(css_text):
+    """The hex value of every --px-... colour in pixel.css, e.g. {"--px-ink": "#14231f"}.
+    pixel.css stays the one place the colours are written down."""
+    return dict(re.findall(r"(--px-[a-z-]+):\s*(#[0-9a-fA-F]{3,8})\s*;", css_text))
+
+
+def sprite_svg(frames, colours):
+    """One SVG picture with every frame side by side, left to right. Neighbouring
+    pixels of the same colour in a row become one rectangle, so the file stays small."""
+    width, height = len(frames[0][0]), len(frames[0])
+    rects = []
+    for number, rows in enumerate(frames):
+        for y, row in enumerate(rows):
+            x = 0
+            while x < width:
+                letter = row[x]
+                run = 1
+                while x + run < width and row[x + run] == letter:
+                    run += 1
+                if letter != ".":
+                    rects.append(f'<rect x="{number * width + x}" y="{y}" width="{run}" height="1" '
+                                 f'fill="{colours[PALETTE[letter]]}"/>')
+                x += run
+    total = width * len(frames)
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {total} {height}" '
+            f'width="{total}" height="{height}" shape-rendering="crispEdges">'
+            + "".join(rects) + "</svg>\n")
 
 
 def sprite_css(name, frames):
-    """The CSS for one sprite: its size, its first frame, and (if it has more
-    frames) an animation that steps through them."""
+    """The CSS for one sprite: its size, its picture, and (if it has more frames)
+    an animation that slides the picture one frame at a time, like an old game."""
     width, height = check_sprite(name, frames)
     size = PIXEL_SIZE.get(name, PIXEL)  # most sprites use PIXEL; the little pin marks are smaller
-    css = [f".sprite--{name} {{ width: {width * size}px; height: {height * size}px; }}"]
-    if size != PIXEL:  # the shadow box must be exactly one picture pixel big
-        css.append(f".sprite--{name}::before {{ left: -{size}px; top: -{size}px; "
-                   f"width: {size}px; height: {size}px; }}")
-    css.append(f".sprite--{name}::before {{\n  box-shadow:\n    {box_shadow(frames[0], size)};")
+    w, h = width * size, height * size
+    css = [f".sprite--{name} {{ width: {w}px; height: {h}px; }}",
+           f".sprite--{name}::before {{ left: 0; top: 0; width: {w}px; height: {h}px; "
+           f'background: url("../sprites/{name}.svg") 0 0 / {w * len(frames)}px {h}px no-repeat;']
     if len(frames) == 1:
-        css[-1] += "\n}"
+        css[-1] += " }"
         return "\n".join(css)
 
     seconds = FRAME_TIME_S.get(name, 0.6)
-    css[-1] += f"\n  animation: sprite-{name} {seconds}s steps(1) infinite;\n}}"
-    keyframes = [f"@keyframes sprite-{name} {{"]
-    for number, rows in enumerate(frames):
-        percent = round(number * 100 / len(frames), 2)
-        keyframes.append(f"  {percent}% {{ box-shadow:\n    {box_shadow(rows, size)}; }}")
-    keyframes.append("}")
-    css.append("\n".join(keyframes))
+    css[-1] += f"\n  animation: sprite-{name} {seconds}s steps({len(frames)}) infinite; }}"
+    css.append(f"@keyframes sprite-{name} {{ to {{ background-position: -{w * len(frames)}px 0; }} }}")
     # People who asked their computer for less motion get the first frame only
     css.append("@media (prefers-reduced-motion: reduce) {\n"
                f"  .sprite--{name}::before {{ animation: none; }}\n}}")
@@ -703,15 +721,29 @@ def sprite_css(name, frames):
 def build_css():
     """The whole sprites.css file, as text."""
     parts = ["/* sprites.css: MADE BY pixel_art.py. Don't edit this file by hand:\n"
-             "   change the picture in pixel_art.py and run  python pixel_art.py  */"]
+             "   change the picture in pixel_art.py and run  python pixel_art.py\n"
+             "   The pictures themselves are in static/sprites/. */"]
     for name, frames in SPRITES.items():
         parts.append(sprite_css(name, frames))
     return "\n\n".join(parts) + "\n"
 
 
+def build_svgs():
+    """{file name: SVG text} for every sprite."""
+    colours = read_colours(COLOURS_FROM.read_text(encoding="utf-8"))
+    return {f"{name}.svg": sprite_svg(frames, colours) for name, frames in SPRITES.items()}
+
+
 def main():
     OUTPUT.write_text(build_css(), encoding="utf-8")
-    print(f"Wrote {len(SPRITES)} sprites to {OUTPUT}")
+    SPRITE_DIR.mkdir(exist_ok=True)
+    svgs = build_svgs()
+    for old in SPRITE_DIR.glob("*.svg"):   # a sprite that was removed loses its picture too
+        if old.name not in svgs:
+            old.unlink()
+    for file_name, text in svgs.items():
+        (SPRITE_DIR / file_name).write_text(text, encoding="utf-8", newline="\n")
+    print(f"Wrote {len(SPRITES)} sprites to {OUTPUT} and {SPRITE_DIR}")
 
 
 if __name__ == "__main__":

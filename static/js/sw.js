@@ -3,7 +3,7 @@
 // always go straight to Python, so nothing is ever out of date or paid twice.
 //
 // Change VERSION when the cached files change, so phones throw the old copies away.
-const VERSION = "stepquest-v2";  // B: v2 throws away the old copies saved before the polish update
+const VERSION = "stepquest-v3";  // B: v3 throws away the copies saved before the sprites became SVG files
 const SHELL = [
   "/offline",
   "/static/css/pixel.css",

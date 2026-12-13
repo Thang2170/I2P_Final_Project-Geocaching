@@ -2,7 +2,7 @@
 
 (Not called compression.py: Python 3.14 has its own "compression" package, which gzip needs.)
 
-Flask sends everything uncompressed. sprites.css alone is 170 KB, more than half of a first visit;
+Flask sends everything uncompressed. app.css alone is 93 KB (sprites.css was 170 KB before the sprites became SVG files);
 gzipped it is a fraction of that. The rule is plain Python (should_compress) and easy to test;
 add_compression() hooks it into the app (app.py calls it).
 
