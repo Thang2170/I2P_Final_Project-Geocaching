@@ -326,6 +326,7 @@ summary {
   line-height: 1.5;
   color: var(--px-green);
   cursor: pointer;
+  padding: 13px 0;  /* B: 44 px tall, big enough to tap (it was 18 px) */
 }
 
 .message { min-height: 1.25em; margin: 16px 0 0; }
