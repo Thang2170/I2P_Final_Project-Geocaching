@@ -3,7 +3,7 @@
 Run it from the project folder:   python esp32/case/make_case.py
 It writes these files next to this script:
   pod_print.stl     the base and the push-on lid side by side, to print in one go (Bambu Studio)
-  fit_test.stl      only the bottom 5 mm of the base (about 15 minutes) to check the fit first
+  fit_test.stl      only the bottom 15 mm of the base (about 40 minutes) to check the fit first
   pod_assembly.glb  the whole band with every part, plug, wire and the strap, to look at (not to print)
 
 Plain Python, no extra library. Every size is a number at the top (in millimetres): change one
@@ -18,7 +18,7 @@ How it goes together (see README.md):
   * One ESP32 pin can hold only one plug, so the shared sensor wires (GND, 3V3, SDA, SCL) are
     Y-splices: one plug at the ESP32, two (or three) at the other end.
   * The velcro runs UNDER the hand half of the pod, in a channel, and wraps over the two bars like
-    a watch strap. The heart sensor sits in the other half, over a window, on the skin.
+    a watch strap. The heart sensor sits in the other half on two thin ledges, its parts on the skin.
 """
 
 import math
@@ -28,10 +28,12 @@ import struct
 # ---- your parts (measured, in mm) ---------------------------------------------------------
 SPARE = 0.5                      # extra room on each side of a part, so it slides in
 MAX30102 = (19, 14)              # green heart-rate board (x, y): sensor chip down, long pins up
-MPU6050 = (21, 16)               # motion board: chips down, long pins up
-BATTERY = (40, 30, 4)            # 403040 LiPo: 40 x 30, 4 mm thick
-TP4056 = (17, 26)                # USB-C charger board (typical size: measure yours)
-C3_MINI = (18, 22.5)             # ESP32-C3 SuperMini (typical size: measure yours)
+MAX_SPARE = 0.3                  # WHY less: its ledges are narrow, so the board must not slide much
+MPU6050 = (25, 16)               # your 10-pin motion board (GY-9250 / GY-6500): chips down, long pins up
+MPU_SPARE = 0.75                 # WHY more: your board measured bigger than expected once already
+BATTERY = (42, 30, 3)            # LiPo: 42 x 30, 3 mm thick, wires out of the left end
+TP4056 = (17, 28)                # USB-C charger board, USB in the middle of a short side
+C3_MINI = (18, 22.5)             # ESP32-C3 SuperMini, USB in the middle of a short side
 STRAP_WIDTH = 38                 # your velcro
 STRAP_THICK = 2
 STRAP_LENGTH = 300               # buckle to hook end
@@ -45,15 +47,19 @@ PIN_LONG = 6                     # the long pin ends, above the strip
 PLUG = 14                        # a female jumper plug pushed onto a pin
 WIRE = 1.0                       # jumper wires, drawn 1 mm thick
 USB_SHELL = 3.2                  # USB-C socket height: chips-down, the C3 and TP4056 rest on it
-UNDER_PARTS = 1.0                # the MPU6050's chips, under it once it is turned over
+USB_OUT = 1.0                    # how far each USB-C socket sticks out past its board's edge
+UNDER_PARTS = 2.4                # the parts under both sensor boards (4 mm measured, minus the board)
+FOAM = 3.0                       # double-sided foam tape under the motion board
 TAPE = 0.3                       # insulation tape on the battery
 
 # ---- the case -----------------------------------------------------------------------------
 WALL = 3
 FLOOR = 2
-POCKET_DEPTH = 0.8               # the sensor boards sit in shallow pockets in the floor
-PIN_GROOVE = 0.6                 # extra room under each pin row for the short soldered pin ends
-INNER = (44, 58)                 # room inside (x, y); the height comes from the plugs, below
+FENCE = 1.2                      # the thin wall between the two sensor pockets
+FENCE_TOP = 5.5                  # the sensor pockets are this deep, so the boards can't slide
+LEDGE = 0.5                      # the heart sensor rests on its bare left and right edges (under 1 mm);
+                                 # WHY 0.5: even with the board pushed to one side, a ledge reaches only 0.8 mm under it
+INNER = (48, 59)                 # room inside (x, y); the height comes from the plugs, below
 STRAP_CHANNEL = STRAP_THICK + 0.5   # the strap runs under the pod's hand half in this channel
 CHANNEL_FLOOR = 1.6              # floor above that channel
 STRAP_SLOT = 4.5                 # slot between wall and bar: room for velcro up to about 4 mm thick
@@ -64,38 +70,38 @@ LID_PLATE = 2
 LID_LIP = 2                      # how far the lid's rim reaches into the base
 LID_RIM = 1.2
 LID_GAP = 0.2                    # between the rim and the base wall (a push fit)
-USB_HOLE = (13, 8)               # a USB-C plug's plastic end is about 12.4 x 6.5
-FIT_TEST_HEIGHT = 5
-WINDOW = (13, 10)                # the skin window under the heart sensor
+USB_HOLE = (15, 10)              # your cable's plug is bigger than the usual 12.4 x 6.5
 
-OUTER_X = INNER[0] + 2 * WALL    # 50
-OUTER_Y = INNER[1] + 2 * WALL    # 64
-SLOT_Y = (OUTER_Y - WALL - SLOT_LENGTH, OUTER_Y - WALL)       # the strap's half: y 21.5 .. 61
+OUTER_X = INNER[0] + 2 * WALL    # 54
+OUTER_Y = INNER[1] + 2 * WALL    # 65
+SLOT_Y = (OUTER_Y - WALL - SLOT_LENGTH, OUTER_Y - WALL)       # the strap's half: y 22.5 .. 62
 STRAP_Y = (SLOT_Y[0] + (SLOT_LENGTH - STRAP_WIDTH) / 2, SLOT_Y[1] - (SLOT_LENGTH - STRAP_WIDTH) / 2)
 FLOOR_HIGH = STRAP_CHANNEL + CHANNEL_FLOOR                     # floor top over the strap channel
 
 
-def pocket(part):
-    """A board's size plus SPARE on every side."""
-    return (part[0] + 2 * SPARE, part[1] + 2 * SPARE)
+def pocket(part, spare=SPARE):
+    """A board's size plus `spare` on every side."""
+    return (part[0] + 2 * spare, part[1] + 2 * spare)
 
 
-# Where things go inside (x, y of the lower-left corner). The two sensor boards lie on the floor
-# at the arm end, the battery lies flat at the hand end (over the strap channel), and the charger
-# and the ESP32 lie on top of the battery with their USB-C ports against the end wall.
-MAX_AT = (WALL + 1, WALL + 1)
-MPU_AT = (MAX_AT[0] + pocket(MAX30102)[0] + 1, WALL + 1)
-BATTERY_AT = (WALL + 1, OUTER_Y - WALL - pocket(BATTERY)[1])
+# Where things go inside (x, y of the lower-left corner). The two sensor pockets sit at the arm
+# end, side by side; the battery lies flat at the hand end (over the strap channel) against the
+# right wall, so its wires (left end) have room; the charger and the ESP32 lie on top of the
+# battery with their USB-C ports in the end wall.
+MAX_AT = (WALL, WALL)
+MPU_AT = (MAX_AT[0] + pocket(MAX30102, MAX_SPARE)[0] + FENCE, WALL)
+BATTERY_AT = (OUTER_X - WALL - pocket(BATTERY)[0], OUTER_Y - WALL - pocket(BATTERY)[1])
 TP4056_AT = (WALL + 1, OUTER_Y - WALL - TP4056[1])
 C3_AT = (OUTER_X - WALL - 1 - C3_MINI[0], OUTER_Y - WALL - C3_MINI[1])
 
 # Heights (z). WHY derived: the plugs decide how tall the pod must be, so change PLUG or
 # PIN_STRIP above and the pod, the lid and the USB openings all follow.
-MAX_BOTTOM = FLOOR - POCKET_DEPTH                      # heart sensor board in its pocket
-MPU_BOTTOM = FLOOR - POCKET_DEPTH + UNDER_PARTS        # motion board, resting on its chips
+MAX_BOTTOM = UNDER_PARTS                               # on its ledges: its parts reach the skin (z = 0)
+MPU_BOTTOM = FLOOR + FOAM                              # on foam tape: its parts hang clear of the floor
 BOARDS_BOTTOM = FLOOR_HIGH + BATTERY[2] + TAPE         # top of the tape on the battery
 UPPER_BOTTOM = BOARDS_BOTTOM + USB_SHELL               # C3 and TP4056, resting on their sockets
 PORT_MIDDLE = BOARDS_BOTTOM + USB_SHELL / 2            # centre of both USB-C sockets
+FIT_TEST_HEIGHT = round(PORT_MIDDLE + USB_HOLE[1] / 2 + 1)    # 15: the fit test includes both USB openings
 
 
 def plug_top(board_bottom):
@@ -107,7 +113,7 @@ def plug_top(board_bottom):
 # five just above the C3's and TP4056's plugs.
 LOW_LEVELS = [round(plug_top(MPU_BOTTOM) + 1.0 + 1.1 * k, 2) for k in range(4)]
 HIGH_LEVELS = [round(plug_top(UPPER_BOTTOM) + 1.0 + 1.1 * k, 2) for k in range(5)]
-BASE_HEIGHT = round(HIGH_LEVELS[-1] + WIRE / 2 + 0.5, 1)       # about 36: room for the top wire
+BASE_HEIGHT = round(HIGH_LEVELS[-1] + WIRE / 2 + 1.0, 1)       # about 36: room for the top wire, plus spare
 
 
 def box(x0, y0, z0, x1, y1, z1):
@@ -126,8 +132,8 @@ def boards():
     """Every board: its outline (x0, y0, x1, y1), its bottom height, its pins {name: (x, y)},
     the black pin strips, and which pins get a jumper plug."""
     half = PITCH / 2
-    mx0, my0 = MAX_AT[0] + SPARE, MAX_AT[1] + SPARE
-    ux0, uy0 = MPU_AT[0] + SPARE, MPU_AT[1] + SPARE
+    mx0, my0 = MAX_AT[0] + MAX_SPARE, MAX_AT[1] + MAX_SPARE
+    ux0, uy0 = MPU_AT[0] + MPU_SPARE, MPU_AT[1] + MPU_SPARE
     tx0, ty0 = TP4056_AT
     cx0, cy0 = C3_AT
     result = {}
@@ -141,8 +147,8 @@ def boards():
                         ["GND", "RD", "IRD", "INT", "SDA", "SCL", "VIN"])     # checked on our board
     result["max30102"] = {"rect": (mx0, my0, mx0 + MAX30102[0], my0 + MAX30102[1]), "bottom": MAX_BOTTOM,
                           "pins": pins, "strips": row_strip(pins), "plugged": {"VIN", "SCL", "SDA", "GND"}}
-    pins = mirrored_row(ux0 + MPU6050[0] / 2, uy0 + MPU6050[1] - half,
-                        ["INT", "AD0", "XCL", "XDA", "SDA", "SCL", "GND", "VCC"])     # checked on our board
+    pins = mirrored_row(ux0 + MPU6050[0] / 2, uy0 + MPU6050[1] - half,       # 10 pins, checked on our board
+                        ["FSYNC", "NCS", "INT", "AD0", "ECL", "EDA", "SDA", "SCL", "GND", "VCC"])
     result["mpu6050"] = {"rect": (ux0, uy0, ux0 + MPU6050[0], uy0 + MPU6050[1]), "bottom": MPU_BOTTOM,
                          "pins": pins, "strips": row_strip(pins), "plugged": {"VCC", "GND", "SCL", "SDA"}}
     # TP4056: single pins in its four pads (they are not 2.54 mm apart), at the end away from USB.
@@ -174,7 +180,9 @@ def base_shape():
     """(solid boxes, hole boxes) for the base."""
     solids = [box(0, 0, 0, OUTER_X, OUTER_Y, BASE_HEIGHT)]
     step = SLOT_Y[0] - 0.5               # where the floor steps up over the strap channel
-    holes = [box(WALL, WALL, FLOOR, OUTER_X - WALL, step, BASE_HEIGHT),               # sensor half
+    # WHY the sensor half is open only above FENCE_TOP: below it the plastic left between the
+    # two pockets is what keeps the boards from sliding.
+    holes = [box(WALL, WALL, FENCE_TOP, OUTER_X - WALL, step, BASE_HEIGHT),         # sensor half
              box(WALL, step, FLOOR_HIGH, OUTER_X - WALL, OUTER_Y - WALL, BASE_HEIGHT),  # battery half
              box(0, SLOT_Y[0], 0, OUTER_X, SLOT_Y[1], STRAP_CHANNEL)]                 # strap channel
 
@@ -189,18 +197,17 @@ def base_shape():
         g0, g1 = sorted((wall_x, gap_x))
         holes.append(box(g0, SLOT_Y[0], 0, g1, SLOT_Y[1], LUG_HEIGHT))
 
-    # Pockets for the two sensor boards, a groove under each pin row, and the skin window.
-    for part, (x, y) in ((MAX30102, MAX_AT), (MPU6050, MPU_AT)):
-        w, d = pocket(part)
-        holes.append(box(x, y, FLOOR - POCKET_DEPTH, x + w, y + d, FLOOR))
-    all_boards = boards()
-    for name in ("max30102", "mpu6050"):
-        for x0, y0, x1, y1 in all_boards[name]["strips"]:
-            holes.append(box(x0, y0, FLOOR - POCKET_DEPTH - PIN_GROOVE, x1, y1, FLOOR - POCKET_DEPTH))
-    w, d = pocket(MAX30102)
-    wx = MAX_AT[0] + (w - WINDOW[0]) / 2
-    wy = MAX_AT[1] + (d - WINDOW[1]) / 2
-    holes.append(box(wx, wy, 0, wx + WINDOW[0], wy + WINDOW[1], FLOOR))
+    # Heart sensor: a pocket above two ledges, and an opening right through the floor between them,
+    # so its parts (sensor chip included) reach the skin.
+    x, y = MAX_AT
+    w, d = pocket(MAX30102, MAX_SPARE)
+    holes.append(box(x, y, MAX_BOTTOM, x + w, y + d, FENCE_TOP))
+    edge0, edge1 = x + MAX_SPARE, x + MAX_SPARE + MAX30102[0]         # the board's left and right edges
+    holes.append(box(edge0 + LEDGE, y, 0, edge1 - LEDGE, y + d, MAX_BOTTOM))
+    # Motion board: a plain pocket; it sits on foam tape on the floor.
+    x, y = MPU_AT
+    w, d = pocket(MPU6050, MPU_SPARE)
+    holes.append(box(x, y, FLOOR, x + w, y + d, FENCE_TOP))
 
     # USB-C openings in the hand-end wall, in front of the charger and the ESP32.
     for part, (x, _) in ((TP4056, TP4056_AT), (C3_MINI, C3_AT)):
@@ -221,7 +228,7 @@ def lid_shape():
 
 
 def fit_test_shape():
-    """The base cut off at FIT_TEST_HEIGHT: floor, pockets, window, strap channel and slots."""
+    """The base cut off at FIT_TEST_HEIGHT: pockets, ledges, strap channel, slots and USB openings."""
     solids, holes = base_shape()
     cut = [box(*b[:5], min(b[5], FIT_TEST_HEIGHT)) for b in solids]
     return cut, holes
@@ -309,9 +316,11 @@ def wire(points):
 
 BOARD_LOOKS = {   # id: (name, colour, lift in the pulled-apart view, what it does)
     "max30102": ("MAX30102 heart sensor", "#2e8b3a", 0,
-                 "Sensor chip DOWN through the skin window, long pins up. Plugs on VIN, SCL, SDA, GND."),
-    "mpu6050": ("MPU6050 motion sensor", "#1f4fa8", 0,
-                "Chips down, long pins up. Counts steps; glue it so it can't wobble. Plugs on VCC, GND, SCL, SDA."),
+                 "Parts DOWN, resting on two ledges by its bare edges; its parts reach the skin through the "
+                 "opening. Long pins up. Plugs on VIN, SCL, SDA, GND."),
+    "mpu6050": ("MPU motion sensor (GY-9250)", "#1f4fa8", 0,
+                "Chips down on 3 mm foam tape, long pins up. Counts steps; it must not wobble. "
+                "Plugs on VCC, GND, SCL, SDA."),
     "tp4056": ("TP4056 USB-C charger", "#2457b8", 16,
                "Chips down on the battery, resting on its USB-C socket. B+/B- to the battery, OUT+/OUT- to the "
                "ESP32. Check the pad names printed on your board."),
@@ -341,18 +350,23 @@ def assembly_parts():
 
         # what hangs under the board now that it lies chips-down
         if bid == "max30102":
-            add("max-chip", "Heart sensor chip", "#111111", "The light sensor itself: it must sit over the window.",
-                [box(cx - 2.8, cy - 1.65, z0 - 1.1, cx + 2.8, cy + 1.65, z0)], lift)
+            add("max-chip", "Heart sensor chip", "#111111",
+                "The light sensor itself, flush with the bottom of the pod: it touches your skin.",
+                [box(cx - 2.8, cy - 1.65, z0 - UNDER_PARTS, cx + 2.8, cy + 1.65, z0)], lift)
         elif bid == "mpu6050":
-            add("mpu-chip", "MPU6050 chip (underneath)", "#111111", "Faces the floor; the board rests on it.",
+            add("mpu-chip", "MPU chip (underneath)", "#111111", "Faces the floor, clear of it thanks to the foam.",
                 [box(cx - 2, cy - 2, z0 - UNDER_PARTS, cx + 2, cy + 2, z0)], lift)
+            # WHY two strips at the ends: the foam must press on bare board, not on the parts
+            add("mpu-foam", "MPU foam tape", "#e9e2c7",
+                f"Two strips of double-sided foam tape, {FOAM:g} mm thick, on bare spots under the board.",
+                [box(x0, y0, FLOOR, x0 + 4, y1, z0), box(x1 - 4, y0, FLOOR, x1, y1, z0)], lift)
         else:
             short = "TP4056" if bid == "tp4056" else "ESP32"
             add(bid + "-chip", short + " chip (underneath)", "#111111", "Faces the battery tape.",
                 [box(cx - 2.5, cy - 2.5, z0 - 0.9, cx + 2.5, cy + 2.5, z0)], lift)
             add(bid + "-usb", short + " USB-C socket", "#b8bcc2",
-                "Under the board now; lines up with its opening in the end wall.",
-                [box(cx - 4.5, y1 - 7.3, z0 - USB_SHELL, cx + 4.5, y1, z0)], lift)
+                "Under the board now; it sticks 1 mm into its opening in the end wall.",
+                [box(cx - 4.5, y1 + USB_OUT - 7.3, z0 - USB_SHELL, cx + 4.5, y1 + USB_OUT, z0)], lift)
             # a pad of double-sided foam tape holds up the other end, so the board lies level
             if bid == "tp4056":
                 pad = box(x0 + 2, y0 + 4, BOARDS_BOTTOM, x1 - 2, y0 + 8, z0)
@@ -379,8 +393,9 @@ def assembly_parts():
     # Battery flat on the raised floor, tape on top.
     bx0, by0 = BATTERY_AT[0] + SPARE, BATTERY_AT[1] + SPARE
     bx1, by1 = bx0 + BATTERY[0], by0 + BATTERY[1]
-    add("battery", "LiPo battery 403040", "#c9cfd6",
-        f"{BATTERY[0]} x {BATTERY[1]} x {BATTERY[2]} mm, 3.7 V. Wires come out at the sensor end.",
+    add("battery", "LiPo battery", "#c9cfd6",
+        f"{BATTERY[0]} x {BATTERY[1]} x {BATTERY[2]} mm, 3.7 V. Against the right wall; its wires come out "
+        "of the left end.",
         [box(bx0, by0, FLOOR_HIGH, bx1, by1, FLOOR_HIGH + BATTERY[2])], 8)
     add("tape", "Insulation tape", "#e08a1e",
         "Kapton or electrical tape over the whole battery: the boards' metal must never touch it.",
@@ -390,7 +405,7 @@ def assembly_parts():
 
 # The shared sensor wires. Each is a Y-splice (wires twisted and soldered together, then
 # heat-shrink): one plug on the ESP32, one on each sensor. GND also takes the charger's OUT-.
-#            net    colour     ESP32 pin  MPU6050  MAX30102
+#            net    colour     ESP32 pin  MPU      MAX30102
 SPLICES = (("GND", "#222222", "GND", "GND", "GND"),
            ("3V3", "#f07020", "3V3", "VCC", "VIN"),
            ("SDA", "#1e66d0", "GPIO8", "SDA", "SDA"),
@@ -408,10 +423,9 @@ def assembly_wires():
         wires.append({"id": f"wire-{len(wires) + 1}", "kind": "wire", "name": name, "colour": colour,
                       "info": info or name, "boxes": wire(points), "lift": 0})
 
-    gap_x = (TP4056_AT[0] + TP4056[0] + C3_AT[0]) / 2   # between the charger and the ESP32
     for k, (net, colour, esp_pin, mpu_pin, max_pin) in enumerate(SPLICES):
-        # WHY 0.25: the splices sit just right of the MAX30102's VIN wire, so it doesn't run through them
-        sx, sy = gap_x - 0.25 + 1.5 * k, SLOT_Y[0] + 0.5 + 2.2 * k
+        # WHY right above its own MPU pin: the wire down to the MPU then passes no other splice
+        sx, sy = mpu["pins"][mpu_pin][0], SLOT_Y[0] + 0.5 + 2.2 * k
         low, high = LOW_LEVELS[k], HIGH_LEVELS[k]
         wires.append({"id": f"splice-{net.lower()}", "kind": "wire", "name": f"{net} Y-splice",
                       "colour": "#0d0d0d", "lift": 0, "boxes": [box(sx - 2, sy - 0.8, low - 0.8, sx + 2, sy + 0.8, low + 0.8)],
@@ -420,7 +434,7 @@ def assembly_wires():
         cx, cy = esp["pins"][esp_pin]
         run(f"{net}: ESP32 {esp_pin} to splice", colour,
             [(sx, sy, low), (sx, sy, high), (sx, cy, high), (cx, cy, high), (cx, cy, upper_end)])
-        for board, pin, label in ((mpu, mpu_pin, "MPU6050"), (mx, max_pin, "MAX30102")):
+        for board, pin, label in ((mpu, mpu_pin, "MPU"), (mx, max_pin, "MAX30102")):
             px, py = board["pins"][pin]
             run(f"{net}: splice to {label} {pin}", colour,
                 [(sx, sy, low), (px, sy, low), (px, py, low), (px, py, plug_top(board["bottom"]) + WIRE / 2)])
@@ -433,18 +447,23 @@ def assembly_wires():
 
     # Power: battery to the charger, charger OUT+ to the ESP32's 5V pin.
     top_level = HIGH_LEVELS[4]
-    battery_end = BATTERY_AT[1] + SPARE
-    # WHY 0.8: the wires go up close to the battery, clear of the sensor wires running past it
-    for pin, colour in (("B+", "#d62828"), ("B-", "#222222")):
+    left_end = BATTERY_AT[0] + SPARE
+    middle_y = BATTERY_AT[1] + SPARE + BATTERY[1] / 2
+    flat = FLOOR_HIGH + BATTERY[2] / 2
+    # WHY: the wires run along the gap left of the battery (under the charger) and go up just before
+    # the battery's sensor end, where no board is above them
+    rise_y = BATTERY_AT[1] + SPARE - 0.7
+    for pin, colour, side_x, out_y, level in (("B+", "#d62828", left_end - 1.3, middle_y - 1.5, HIGH_LEVELS[3]),
+                                              ("B-", "#222222", left_end - 3.0, middle_y + 1.5, top_level)):
         px, py = tp["pins"][pin]
-        run(f"Battery {'red' if pin == 'B+' else 'black'} wire to TP4056 {pin}", colour,
-            [(px, battery_end, FLOOR_HIGH + BATTERY[2] / 2), (px, battery_end - 0.8, FLOOR_HIGH + BATTERY[2] / 2),
-             (px, battery_end - 0.8, top_level), (px, py, top_level), (px, py, upper_end)],
+        run(f"{pin}: battery {'red' if pin == 'B+' else 'black'} wire to TP4056 {pin}", colour,
+            [(left_end, out_y, flat), (side_x, out_y, flat), (side_x, rise_y, flat), (side_x, rise_y, level),
+             (px, rise_y, level), (px, py, level), (px, py, upper_end)],
             "Solder a female jumper end onto the battery wire (cut a jumper wire in half).")
     tx, ty = tp["pins"]["OUT+"]
     cx, cy = esp["pins"]["5V"]
     past_pins = ty + 2.5           # WHY: along the pin row it would cut through the battery wires
-    run("TP4056 OUT+ to ESP32 5V", "#d62828",
+    run("5V: TP4056 OUT+ to ESP32 5V", "#d62828",
         [(tx, ty, upper_end), (tx, ty, top_level), (tx, past_pins, top_level), (cx, past_pins, top_level),
          (cx, cy, top_level), (cx, cy, upper_end)])
     return wires

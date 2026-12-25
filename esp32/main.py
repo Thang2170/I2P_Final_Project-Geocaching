@@ -34,7 +34,10 @@ def connect_wifi():
     wlan = network.WLAN(network.STA_IF)
     wlan.active(True)
     if not wlan.isconnected():
-        wlan.connect(config.WIFI_SSID, config.WIFI_PASSWORD)  # keeps trying in the background
+        try:
+            wlan.connect(config.WIFI_SSID, config.WIFI_PASSWORD)  # keeps trying in the background
+        except OSError:
+            pass   # WHY: still trying from last time; asking again raises "Wifi Internal State Error"
     return wlan
 
 

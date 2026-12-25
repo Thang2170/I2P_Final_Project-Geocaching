@@ -64,12 +64,46 @@ class TestFit(unittest.TestCase):
                 self.assertLessEqual(y + part[1], inner_y)
 
     def test_sensor_boards_do_not_overlap_the_battery(self):
-        sensors_end = max(case.MAX_AT[1] + case.pocket(case.MAX30102)[1],
-                          case.MPU_AT[1] + case.pocket(case.MPU6050)[1])
+        sensors_end = max(case.MAX_AT[1] + case.pocket(case.MAX30102, case.MAX_SPARE)[1],
+                          case.MPU_AT[1] + case.pocket(case.MPU6050, case.MPU_SPARE)[1])
         self.assertLessEqual(sensors_end, case.BATTERY_AT[1])
-        self.assertLessEqual(case.MAX_AT[0] + case.pocket(case.MAX30102)[0], case.MPU_AT[0])
+        self.assertLessEqual(case.MAX_AT[0] + case.pocket(case.MAX30102, case.MAX_SPARE)[0], case.MPU_AT[0])
+        self.assertLessEqual(case.MPU_AT[0] + case.pocket(case.MPU6050, case.MPU_SPARE)[0], case.OUTER_X - case.WALL)
 
-    def test_strap_slot_and_window_are_open(self):
+    def test_pockets_fit_your_measured_boards(self):
+        # what you measured after the first fit test; the spare room is yours to tune
+        self.assertEqual(case.MAX30102, (19, 14))
+        self.assertEqual(case.MPU6050, (25, 16))
+        self.assertEqual(case.BATTERY, (42, 30, 3))
+        for part, spare in ((case.MAX30102, case.MAX_SPARE), (case.MPU6050, case.MPU_SPARE)):
+            w, d = case.pocket(part, spare)
+            self.assertGreater(w, part[0])
+            self.assertGreater(d, part[1])
+        self.assertEqual(len(case.boards()["mpu6050"]["pins"]), 10)
+
+    def test_heart_sensor_rests_on_two_ledges_over_an_opening(self):
+        shape = case.base_shape()
+        x0 = case.MAX_AT[0] + case.MAX_SPARE                    # the board's left edge
+        x1 = x0 + case.MAX30102[0]
+        my = case.MAX_AT[1] + case.pocket(case.MAX30102, case.MAX_SPARE)[1] / 2
+        # a ledge under each bare edge, no wider than the bare strip (under 1 mm)
+        for x in (x0 + case.LEDGE / 2, x1 - case.LEDGE / 2):
+            self.assertTrue(solid_at(shape, x, my, case.MAX_BOTTOM - 0.1), x)
+            self.assertFalse(solid_at(shape, x, my, case.MAX_BOTTOM + 0.1), x)
+        # even with the board pushed to one side
+        self.assertLess(case.LEDGE + case.MAX_SPARE, 1.0)
+        # open right through between the ledges, so the parts (and the sensor chip) reach the skin
+        for x in (x0 + case.LEDGE + 0.1, (x0 + x1) / 2, x1 - case.LEDGE - 0.1):
+            for z in (0.05, case.MAX_BOTTOM - 0.05):
+                self.assertFalse(solid_at(shape, x, my, z), (x, z))
+        self.assertEqual(case.MAX_BOTTOM - case.UNDER_PARTS, 0)
+
+    def test_motion_board_parts_clear_the_floor(self):
+        self.assertGreater(case.MPU_BOTTOM - case.UNDER_PARTS, case.FLOOR)
+        # the fence still holds the board's edge
+        self.assertGreater(case.FENCE_TOP, case.MPU_BOTTOM)
+
+    def test_strap_slot_is_open(self):
         _, holes = case.base_shape()
         self.assertGreaterEqual(case.SLOT_LENGTH, case.STRAP_WIDTH + 1)
         # the middle of each strap slot is empty
@@ -77,15 +111,15 @@ class TestFit(unittest.TestCase):
             self.assertTrue(in_hole(holes, x, case.OUTER_Y / 2, 1))
         # and the channel the strap runs in under the pod
         self.assertTrue(in_hole(holes, case.OUTER_X / 2, case.OUTER_Y / 2, case.STRAP_CHANNEL - 0.1))
-        # the skin window goes right through the floor under the heart sensor
-        w, d = case.pocket(case.MAX30102)
-        mx, my = case.MAX_AT[0] + w / 2, case.MAX_AT[1] + d / 2
-        self.assertTrue(in_hole(holes, mx, my, 0.1) and in_hole(holes, mx, my, case.FLOOR - 0.1))
 
     def test_usb_openings_face_the_ports(self):
         _, holes = case.base_shape()
         for part, (x, _) in ((case.TP4056, case.TP4056_AT), (case.C3_MINI, case.C3_AT)):
             self.assertTrue(in_hole(holes, x + part[0] / 2, case.OUTER_Y - 0.1, case.PORT_MIDDLE))
+        self.assertGreaterEqual(case.USB_HOLE[0], 15)    # your cable's plug needs this much
+        self.assertGreaterEqual(case.USB_HOLE[1], 10)
+        # the fit test is tall enough to try both USB openings
+        self.assertGreaterEqual(case.FIT_TEST_HEIGHT, case.PORT_MIDDLE + case.USB_HOLE[1] / 2 + 0.5)
 
     def test_one_file_holds_base_and_lid_side_by_side(self):
         # print in one go: everything sits on the bed (z = 0) and fits the Bambu A1's 256 mm plate
@@ -134,11 +168,10 @@ class TestAssembly(unittest.TestCase):
                 for point in samples(b):
                     self.assertFalse(solid_at(base, *point) or solid_at(lid, *point), (p["id"], point))
 
-    def test_strap_keeps_the_sensor_window_free(self):
-        # the strap runs under the hand half only, in its channel; the window half sits on the skin
-        w, d = case.pocket(case.MAX30102)
-        window_end = case.MAX_AT[1] + (d + case.WINDOW[1]) / 2
-        self.assertLess(window_end, case.STRAP_Y[0])
+    def test_strap_keeps_the_heart_sensor_free(self):
+        # the strap runs under the hand half only, in its channel; the sensor half sits on the skin
+        opening_end = case.MAX_AT[1] + case.pocket(case.MAX30102, case.MAX_SPARE)[1]
+        self.assertLess(opening_end, case.STRAP_Y[0])
         for name, path in case.strap_paths().items():
             for _, a, b, c in case.path_triangles(path):
                 for x, _, z in (a, b, c):
