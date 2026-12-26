@@ -81,7 +81,26 @@ class TestLocalAI(unittest.TestCase):
     def test_prompt_has_the_numbers_and_the_rules(self):
         prompt = build_prompt(self.summary)
         self.assertIn("149", prompt)
+        self.assertIn("in the Very light heart-rate zone, so it was very easy", prompt)  # Python decides how hard it was
+        self.assertIn("keep this pace and walk 5 minutes longer", prompt)  # 120 steps a minute is already brisk
+        self.assertIn("aim for 100 steps a minute", build_prompt({**self.summary, "cadence_spm": 60}))
+        hard_walk = summarize(walk([165] * 60))
+        self.assertIn("walk a little slower", build_prompt(hard_walk))  # never push a heart that works hard
         self.assertIn("Do not diagnose", prompt)
+
+    def test_prompt_leaves_out_what_the_band_did_not_measure(self):
+        prompt = build_prompt(summarize(walk([None] * 60, spo2=None)))  # steps only
+        self.assertIn("600", prompt)
+        self.assertIn("no heart-rate reading", prompt)
+        for word in ["None", "Very light", "bpm", "blood oxygen"]:
+            with self.subTest(word=word):
+                self.assertNotIn(word, prompt)
+
+    def test_an_empty_walk_never_reaches_the_ai(self):
+        with patch("health_ai.requests.post") as post:
+            result = analyse(summarize(walk([None] * 60, steps=0, spo2=None)))
+        post.assert_not_called()
+        self.assertEqual(result["source"], "StepQuest rules")
 
     def test_uses_ollama_when_it_runs(self):
         answer = Mock(status_code=200)
@@ -91,6 +110,7 @@ class TestLocalAI(unittest.TestCase):
         self.assertEqual(result["text"], "Great walk! Keep it up.")
         self.assertIn("local AI", result["source"])
         self.assertEqual(post.call_args.kwargs["json"]["model"], "qwen2.5:7b")
+        self.assertEqual(post.call_args.kwargs["json"]["keep_alive"], "2h")  # stays loaded for the demo
 
     def test_falls_back_to_rules_when_ollama_is_off(self):
         with patch("health_ai.requests.post", side_effect=requests.ConnectionError()):
